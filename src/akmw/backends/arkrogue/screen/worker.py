@@ -39,6 +39,7 @@ def runtime(installation, workers):
             raise AKMWError("VERSION_MISMATCH", "Different slot materials")
         material = current
     return dict(
+        action_timing="held",
         player_sha256=installation.player_sha256,
         material=material["material_version"],
         materials=material,
@@ -61,6 +62,7 @@ def verify_identity(identity, info):
         or identity["pid"] <= 0
         or identity.get("muted") is not True
         or identity.get("batch") != info["batch"]
+        or identity.get("action_timing") != info["runtime"].get("action_timing")
         or any(identity.get(k) != info["runtime"][k] for k in keys)
     ):
         raise AKMWError("VERSION_MISMATCH", "Different or unverified screening Player")

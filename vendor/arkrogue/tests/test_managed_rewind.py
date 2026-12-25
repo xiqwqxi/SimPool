@@ -27,6 +27,7 @@ def state(frame, *, spent=False, **changes):
         session=4,
         stage_id="stage",
         observed_seed=17,
+        step_batch=256,
         frame=frame,
         state="Running",
         paused=True,
@@ -89,7 +90,6 @@ class BranchTests(unittest.TestCase):
             ([plan()], 0, 8),
             ([plan()], 6, 6),
             ([plan()], 6, 18007),
-            ([plan(skill(6), skill(6))], 6, 8),
             ([plan(skill(7), skill(6))], 6, 8),
             ([dict(plan(), resume={})], 6, 8),
             ([dict(plan(), save_at=6)], 6, 8),
@@ -103,7 +103,7 @@ class BranchTests(unittest.TestCase):
 
 class ProbeTests(unittest.TestCase):
     def run_probe(
-        self, cases, steps, *, original=None, restores=(), receipt=None, command=None
+        self, cases, steps, *, original=None, reads=(), receipt=None, command=None
     ):
         self.events = []
         self.client = Mock()
@@ -111,12 +111,22 @@ class ProbeTests(unittest.TestCase):
             lambda request: dict(request, pid=123, ok=True)
         )
         self.client.step.side_effect = [dict(state=s) for s in steps]
-        self.client.state.side_effect = restores
-        self.submit = Mock(
-            return_value=dict(
-                dict(queued=True, char_id="caster", instance_uid=33), **(receipt or {})
-            )
-        )
+        self.client.state.side_effect = reads
+
+        def submit(client, action):
+            return {
+                "cmd": "skill",
+                "pid": 123,
+                "char_id": "caster",
+                "instance_uid": 33,
+                "immediate": True,
+                "queued": False,
+                "applied_frame": action["at"],
+                "pending_ops": 0,
+                **(receipt or {}),
+            }
+
+        self.submit = Mock(side_effect=submit)
 
         def log(kind, **data):
             self.events.append((kind, data))
@@ -132,7 +142,7 @@ class ProbeTests(unittest.TestCase):
         self.run_probe(
             [plan(skill(4), skill(8)), plan(skill(4), skill(7))],
             [state(8), state(7), state(8, spent=True), state(8)],
-            restores=[state(6), state(6)],
+            reads=[state(6), state(7, spent=True), state(6)],
         )
         self.submit.assert_called_once_with(self.client, skill(7))
         self.assertEqual(
@@ -159,7 +169,13 @@ class ProbeTests(unittest.TestCase):
                 state(7, spent=True),
                 state(8, spent=True, cost=10),
             ],
-            restores=[state(6), state(6)],
+            reads=[
+                state(6, spent=True),
+                state(6),
+                state(7, spent=True),
+                state(6),
+                state(6, spent=True),
+            ],
         )
         self.assertEqual(
             [c.args[0]["cmd"] for c in self.client.battle._request.call_args_list],
@@ -171,6 +187,12 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(
             [r["effect"] for r in self.events_of("lab_effect")], ["sp_reset"] * 3
         )
+        self.assertEqual(
+            [r["before"]["frame"] for r in self.events_of("lab_effect")], [6, 7, 6]
+        )
+        self.assertEqual(
+            [r["state"]["frame"] for r in self.events_of("lab_effect")], [6, 7, 6]
+        )
         results = self.events_of("lab_result")
         self.assertEqual([r["arm"] for r in results], [0, 1, 2])
         self.assertEqual(
@@ -178,6 +200,24 @@ class ProbeTests(unittest.TestCase):
             [state_digest(state(8, spent=True, cost=n)) for n in (8, 9, 10)],
         )
         self.assertEqual(len(self.events_of("lab_release")), 1)
+
+    def test_rewind_allows_held_actions_and_logs_each_state(self):
+        enabled = state(6)
+        enabled["characters"][0]["in_skill"] = True
+        self.run_probe(
+            [plan(skill(6), skill(6))],
+            [state(7), state(8)] * 2,
+            reads=[enabled, state(6), state(6), enabled, state(6)],
+        )
+        self.assertEqual(
+            [c.kwargs["frames"] for c in self.client.step.call_args_list], [1, 1, 1, 1]
+        )
+        effects = self.events_of("lab_effect")
+        self.assertEqual([r["arm"] for r in effects], [0, 0, 1, 1])
+        self.assertEqual([r["effect"] for r in effects], ["skill_state"] * 4)
+        self.assertEqual([r["state"] for r in effects], [enabled, state(6)] * 2)
+        self.assertEqual([r.get("before") for r in effects], [state(6), None] * 2)
+        self.assertEqual([r["receipt"]["applied_frame"] for r in effects], [6] * 4)
 
     def test_restore_checks_live_identity_even_when_portable_digest_matches(self):
         for group, field in (
@@ -193,12 +233,12 @@ class ProbeTests(unittest.TestCase):
                 self.subTest(group=group, field=field),
                 self.assertRaisesRegex(RuntimeError, "mismatch"),
             ):
-                self.run_probe([plan()], [state(8)], restores=[restored])
+                self.run_probe([plan()], [state(8)], reads=[restored])
             self.assertEqual(len(self.events_of("lab_arm")), 1)
 
     def test_restore_checks_observed_state_before_next_branch(self):
         with self.assertRaisesRegex(RuntimeError, "mismatch"):
-            self.run_probe([plan()], [state(8)], restores=[state(6, cost=7)])
+            self.run_probe([plan()], [state(8)], reads=[state(6, cost=7)])
         self.assertEqual(len(self.events_of("lab_result")), 1)
         self.assertEqual(len(self.events_of("lab_restore")), 1)
 
@@ -207,6 +247,22 @@ class ProbeTests(unittest.TestCase):
             self.run_probe([plan()], [state(8, enemies=[])])
         self.assertEqual(len(self.events_of("lab_result")), 1)
         self.assertFalse(self.events_of("lab_restore"))
+
+    def test_transient_held_roster_change_prevents_unsafe_restore(self):
+        changed = state(6)
+        changed["characters"][0]["in_skill"] = True
+        changed["characters"].append({"instance_uid": 98, "id": "summon"})
+        with self.assertRaisesRegex(RuntimeError, "saved generation"):
+            self.run_probe(
+                [plan(skill(6), skill(6))],
+                [state(7), state(8)],
+                reads=[changed, state(6)],
+            )
+        self.assertEqual(len(self.events_of("lab_effect")), 2)
+        self.assertEqual(
+            [r.args[0]["cmd"] for r in self.client.battle._request.call_args_list],
+            ["lab_save"],
+        )
 
     def test_live_paused_boundary_required_before_save(self):
         for invalid in (
@@ -235,7 +291,7 @@ class ProbeTests(unittest.TestCase):
                 self.subTest(change=change),
                 self.assertRaisesRegex(RuntimeError, "boundary"),
             ):
-                self.run_probe([plan()], [state(8)], restores=[state(6, **change)])
+                self.run_probe([plan()], [state(8)], reads=[state(6, **change)])
             self.assertEqual(len(self.events_of("lab_arm")), 1)
 
     def test_skipped_or_unstable_steps_never_count_as_branch_results(self):
@@ -249,7 +305,7 @@ class ProbeTests(unittest.TestCase):
                 self.subTest(case=case, bad_step=bad_step),
                 self.assertRaisesRegex(RuntimeError, "boundary"),
             ):
-                self.run_probe([case], [bad_step])
+                self.run_probe([case], [bad_step], reads=[state(6, spent=True)])
             self.assertFalse(self.events_of("lab_result"))
 
     def test_ambiguous_or_wrong_skill_fails_before_submit(self):
@@ -266,17 +322,17 @@ class ProbeTests(unittest.TestCase):
             self.submit.assert_not_called()
 
     def test_acceptance_alone_or_another_units_effect_does_not_count(self):
-        for receipt, after, error in (
-            (dict(queued=False), [], "not queued"),
-            ({}, [state(7)], "Unconfirmed"),
-            (dict(char_id="other"), [state(7, spent=True)], "Unconfirmed"),
-            (dict(instance_uid=34), [state(7, spent=True)], "Unconfirmed"),
+        for receipt, after in (
+            ({"queued": True}, []),
+            ({}, [state(6)]),
+            ({"char_id": "other"}, []),
+            ({"instance_uid": 34}, [state(6, spent=True)]),
         ):
             with (
                 self.subTest(receipt=receipt),
-                self.assertRaisesRegex(RuntimeError, error),
+                self.assertRaisesRegex(RuntimeError, "Unconfirmed"),
             ):
-                self.run_probe([plan(skill(6))], after, receipt=receipt)
+                self.run_probe([plan(skill(6))], [], reads=after, receipt=receipt)
             self.assertFalse(self.events_of("lab_result"))
             self.assertFalse(any(e["effect"] for e in self.events_of("lab_effect")))
 
@@ -297,7 +353,7 @@ class ProbeTests(unittest.TestCase):
                     self.run_probe(
                         [plan()],
                         [state(8), state(8)],
-                        restores=[state(6)],
+                        reads=[state(6)],
                         command=respond,
                     )
                 self.assertFalse(self.events_of(invalid))

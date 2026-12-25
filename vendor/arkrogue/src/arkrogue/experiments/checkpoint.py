@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+from .effects import ACTION_TIMING
+
 
 def digest(value):
     data = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -54,6 +56,7 @@ def checkpoint(case, frozen, identity, state):
     prefix["actions"] = [a for a in case["actions"] if a["at"] < at]
     return {
         "schema": "arkrogue-replay-checkpoint-v1",
+        "action_timing": ACTION_TIMING,
         "before": at,
         "prefix": prefix,
         "runtime": identity,

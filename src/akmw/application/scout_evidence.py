@@ -4,16 +4,10 @@ import json
 from pathlib import Path
 
 from akmw.backends.arkrogue import inspect_case
-from akmw.backends.arkrogue.deployments import by_frame, check_groups
+from akmw.backends.arkrogue.deployments import EFFECTS, check_groups, held_actions, held_ticks
 from akmw.backends.arkrogue.plans import Plan
 from akmw.backends.arkrogue.runtime import runtime_identity
 from akmw.contracts.version import stable_digest
-
-_EFFECTS = {
-    "deploy": {"landed"},
-    "skill": {"skill_state", "fire_stopped", "sp_reset"},
-    "retreat": {"removed", "base_disabled"},
-}
 
 
 def _verify_placement(action, receipt, before, after, required):
@@ -64,7 +58,7 @@ def _verify_actions(directory, case, plan, index, *, require_placement=False):
     ):
         raise ValueError("missing action evidence or inconsistent case")
     requested = [a.model_dump(exclude_none=True) for a in due]
-    grouped = {tick for tick, group in by_frame(requested).items() if len(group) > 1}
+    grouped = held_ticks(requested, events[0])
     check_groups(
         requested,
         events,
@@ -84,12 +78,13 @@ def _verify_actions(directory, case, plan, index, *, require_placement=False):
         if (
             submit["action"] != action.model_dump(exclude_none=True)
             or receipt["queued"] is not True
+            or receipt.get("immediate")
             or receipt["ok"] is not True
             or receipt["pid"] != case["pid"]
             or receipt["cmd"] != ("withdraw" if action.kind == "retreat" else action.kind)
             or receipt["char_id"] != action.target
             or (effect["at"], effect["frame"]) != (action.at, action.at + 1)
-            or effect["effect"] not in _EFFECTS[action.kind]
+            or effect["effect"] not in EFFECTS[action.kind]
             or (effect["effect"] == "fire_stopped" and action.target != "char_4247_oxi")
             or (
                 effect["effect"] == "base_disabled"
@@ -133,6 +128,7 @@ def _load(directory):
     execution = directory.parent / "execution.json"
     if execution.is_file():
         worker = json.loads(execution.read_bytes())
+        held_actions(summary, worker)
         current = runtime_identity(worker, standard=standard)
         if (
             not all(current.values())

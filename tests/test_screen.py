@@ -93,15 +93,15 @@ def test_queue_creation_and_input_errors(tmp_path):
         ScreenJob.open(tmp_path, "../escape")
 
 
-def test_prepare_rejects_conflicts_and_spurious_conditions():
+def test_prepare_allows_same_frame_policy_and_rejects_spurious_conditions():
     validator = Requests(None, 1, dict(horizon=11000, observe=[89, 90]), lambda *_: None)
     source = dict(plan=PLAN, decide_at=[87, 86, 87])
     task = validator.prepare(0, source)
     assert task["decide_at"] == [86, 87]
     assert task["plan"]["checkpoints"][:2] == [89, 90]
     assert PLAN["checkpoints"][0] != 89
-    with pytest.raises(ValueError, match="conflicts"):
-        validator.prepare(1, dict(plan=PLAN, decide_at=[PLAN["actions"][0]["at"]]))
+    same = validator.prepare(1, dict(plan=PLAN, decide_at=[PLAN["actions"][0]["at"]]))
+    assert same["decide_at"] == [120] and same["plan"]["actions"] == PLAN["actions"]
     for data in [
         dict(stop_when=[dict(first_leak(), at=1)]),
         dict(stop_when=[dict(first_leak(), value=0)]),

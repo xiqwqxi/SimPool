@@ -171,6 +171,7 @@ class Installation(BaseModel):
         startup = (directory / "startup.log").read_text(encoding="utf8", errors="replace")
         if (
             meta["player_sha256"] != self.player_sha256
+            or meta.get("action_timing") != "held"
             or (
                 "stage_table_sha256" in meta
                 and meta["stage_table_sha256"] != sha256(self.table.with_name("stage_table.json"))

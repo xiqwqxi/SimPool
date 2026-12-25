@@ -15,7 +15,7 @@ from arkrogue.core.errors import DomainError
 from arkrogue.core.state_access import state_lease
 from arkrogue.player.session_client import BattleSessionClient
 from .checkpoint import checkpoint, state_digest, verify_checkpoint
-from .effects import DIRECTIONS, action_groups, observe_immediate, witness
+from .effects import ACTION_TIMING, DIRECTIONS, action_groups, observe_immediate
 from .recalrune import build_recalrune
 from .quiet import live_quiet, quiet_mode
 from .standard import StandardTable, verify_standard
@@ -94,9 +94,9 @@ def freeze_case(app, case, client, table, standard=None, *, selectors=None):
     )
 
 
-def submit(client, action, *, immediate=False):
+def submit(client, action):
     target = action["target"]
-    options = {"immediate_frame": action["at"]} if immediate else {}
+    tick = action["at"]
     match action["kind"]:
         case "deploy":
             return client.deploy(
@@ -104,12 +104,14 @@ def submit(client, action, *, immediate=False):
                 action["row"],
                 action["col"],
                 DIRECTIONS[action["dir"]],
-                **options,
+                immediate_frame=tick,
             )
         case "skill":
-            return client.skill(target, **options)
+            return client.skill(target, immediate_frame=tick)
         case "retreat":
-            return client.withdraw(target)
+            return client.withdraw(
+                action.get("instance_uid", target), immediate_frame=tick
+            )
         case _:
             raise ValueError(action)
 
@@ -189,6 +191,10 @@ def run_case(
     actions = action_groups(case["actions"])
     requested = list(actions)
     resume = case.get("resume")
+    if resume is not None and resume.get("action_timing") != ACTION_TIMING:
+        raise ValueError(
+            "Incompatible checkpoint action timing. Create a new checkpoint."
+        )
     save_at = case.get("save_at")
     focus = {resume["before"]} if resume else set()
     if scout_at is not None:
@@ -217,7 +223,13 @@ def run_case(
     )["session"]
     client = BattleSessionClient(host.snapshot()["pid"])
     state = wait_ready(host, client, session, opening=True)
-    log("opening", state=state, runes=case["runes"], actions=case["actions"])
+    log(
+        "opening",
+        state=state,
+        runes=case["runes"],
+        actions=case["actions"],
+        action_timing=ACTION_TIMING,
+    )
     if scout_at is not None or scout_passive:
         log("scout_map", at=scout_at, frame=state["frame"], map=client.map())
     print(
@@ -247,7 +259,6 @@ def run_case(
     ):
         raise RuntimeError("Unexpected opening life")
     submitted = 0
-    pending = None
     witnesses = []
     post_actions = {t + 1 for t in requested}
     drive = time.monotonic()
@@ -267,11 +278,6 @@ def run_case(
         log("sample", target=tick, state=state)
         if state["session"] != session:
             raise RuntimeError("Session changed")
-        if pending:
-            action, receipt, previous = pending
-            effect = witness(action, receipt, previous, state)
-            log("effect", at=action["at"], frame=state["frame"], effect=effect)
-            pending = None
         if not state["is_playing"] or state["state"] != "Running":
             break
         if not state["paused"] or state["frame"] != tick or state["pending_ops"]:
@@ -296,9 +302,7 @@ def run_case(
 
                 probe(client, state, rewind, log, submit)
             break
-        group = actions.get(tick, ())
-        immediate = len(group) > 1
-        for a in group:
+        for a in actions.get(tick, ()):
             try:
                 if a.get("skill") and [
                     u.get("skill_id")
@@ -306,18 +310,13 @@ def run_case(
                     if u["id"] == a["target"]
                 ] != [a["skill"]]:
                     raise ValueError("Equipped skill or target mismatch")
-                result = submit(client, a, immediate=immediate)
+                result = submit(client, a)
             except Exception as error:
                 log("rejected", action=a, error=str(error))
                 print(out.name, "rejected", a, error, flush=True)
                 raise
             log("submit", action=a, receipt=result)
-            if immediate:
-                state = observe_immediate(client, a, result, state, log)
-            else:
-                if not result.get("queued"):
-                    raise RuntimeError(result)
-                pending = (a, result, state)
+            state = observe_immediate(client, a, result, state, log)
             submitted += 1
     elapsed = time.monotonic() - drive
     print(
@@ -536,6 +535,7 @@ def main():
                     {
                         "pid": host.snapshot()["pid"],
                         "batch": args.batch,
+                        "action_timing": ACTION_TIMING,
                         **identity,
                         "plans": [path.stem for path in args.plans],
                     },

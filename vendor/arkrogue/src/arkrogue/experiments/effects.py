@@ -1,35 +1,28 @@
-"""Evidence for queued and paused Player operations."""
+"""Evidence for held-frame Player operations and archived queued commands."""
 
+ACTION_TIMING = "held"
 DIRECTIONS = ("up", "right", "down", "left")
 
 
 def action_groups(actions):
-    """Keep the submitted order. A held-frame group starts with deployment."""
+    """Preserve the input order and let the Player decide which actions can run."""
     groups = {}
     last = -1
     for action in actions:
         tick = action["at"]
         if type(tick) is not int or tick < 0 or tick < last:
             raise ValueError("Actions need nondecreasing frame numbers")
-        group = groups.setdefault(tick, [])
-        if group and (
-            group[-1]["kind"] != "deploy"
-            or action["kind"] not in ("deploy", "skill")
-            or (
-                action["kind"] == "deploy"
-                and any(a["target"] == action["target"] for a in group)
-            )
-        ):
-            raise ValueError(
-                "Same-frame actions require distinct deployments and an optional final skill"
-            )
-        group.append(action)
+        groups.setdefault(tick, []).append(action)
         last = tick
     return groups
 
 
-def observe_immediate(client, action, receipt, before, log):
-    """Observe this action before submitting the next, without advancing time."""
+def command_name(action):
+    return "withdraw" if action["kind"] == "retreat" else action["kind"]
+
+
+def read_immediate(client, action, receipt, before):
+    """Read a stable post-action state before submitting the next action."""
     tick = action["at"]
     if (
         receipt.get("immediate") is not True
@@ -38,7 +31,7 @@ def observe_immediate(client, action, receipt, before, log):
         or receipt.get("pending_ops") != 0
         or receipt.get("pid") != before["pid"]
         or receipt.get("char_id") != action["target"]
-        or receipt.get("cmd") != action["kind"]
+        or receipt.get("cmd") != command_name(action)
     ):
         raise RuntimeError("Unconfirmed immediate operation")
     after = client.state()
@@ -56,6 +49,13 @@ def observe_immediate(client, action, receipt, before, log):
         )
     ):
         raise RuntimeError("Immediate operation left the held battle frame")
+    return after
+
+
+def observe_immediate(client, action, receipt, before, log):
+    """Observe this action before submitting the next, without advancing time."""
+    tick = action["at"]
+    after = read_immediate(client, action, receipt, before)
     log(
         "effect",
         action=action,
@@ -74,7 +74,7 @@ def witness(action, receipt, before, after):
     if immediate and (
         receipt.get("applied_frame") != action["at"]
         or receipt.get("pending_ops") != 0
-        or action["kind"] not in ("deploy", "skill")
+        or receipt.get("cmd") != command_name(action)
     ):
         return None
     expected_queued = not immediate
@@ -105,7 +105,7 @@ def witness(action, receipt, before, after):
                 return "landed"
         return None
     uid = receipt["instance_uid"]
-    if uid not in prev:
+    if uid not in prev or action.get("instance_uid", uid) != uid:
         return None
     if action["kind"] == "retreat":
         if uid not in curr:

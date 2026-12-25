@@ -206,6 +206,23 @@ def test_group_by_executed_plan_and_horizon(tmp_path, record):
     ]
 
 
+def test_confirmation_retains_script_and_same_frame_decision_in_order(tmp_path):
+    job = Job(tmp_path)
+    row = job.add("combo", decide_at=[10])
+    request, reason = flow._candidate(job, row)
+    assert reason is None and request["plan"]["actions"] == [row["actions"][0]["action"]]
+    row["actions"].append(
+        dict(action=dict(kind="retreat", at=10, target="char_a"), effect="removed")
+    )
+    row.update(submitted=2, witnessed=2)
+    request, reason = flow._candidate(job, row)
+    assert reason is None
+    assert [a["kind"] for a in request["plan"]["actions"]] == ["skill", "retreat"]
+    row["actions"].reverse()
+    with pytest.raises(ValueError, match="original requests"):
+        flow._candidate(job, row)
+
+
 @pytest.mark.parametrize("fault", ["request", "stage", "replacement", "certification", "mode"])
 def test_inconsistent_winner_stops_before_launch(flow_case, fault):
     job, engine, run = flow_case

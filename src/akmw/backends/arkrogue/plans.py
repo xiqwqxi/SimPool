@@ -1,5 +1,6 @@
 """Plan validation and immutable pre-request prefixes."""
 
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
@@ -60,24 +61,8 @@ class Plan(Strict):
             raise ValueError("Standard plans require a StageDB id and no RecalRune effects")
         if len(self.runes) != len(set(self.runes)):
             raise ValueError("duplicate rune")
-        previous = None
-        targets = set()
-        for action in self.actions:
-            if previous is None or action.at > previous.at:
-                targets.clear()
-            elif action.at < previous.at:
-                raise ValueError("request frames must be ordered")
-            elif (
-                previous.kind != "deploy"
-                or action.kind == "retreat"
-                or action.kind == "deploy"
-                and action.target in targets
-            ):
-                raise ValueError(
-                    "shared frames require distinct deployments then an optional skill"
-                )
-            targets.add(action.target)
-            previous = action
+        if any(a.at > b.at for a, b in pairwise(self.actions)):
+            raise ValueError("request frames must be ordered")
         return self
 
 
@@ -112,6 +97,11 @@ def prepare(candidate, checkpoint, horizon, save):
             or not isinstance(checkpoint["prefix"].get("actions"), list)
         ):
             raise AKMWError("SNAPSHOT_INCOMPATIBLE", "Invalid checkpoint or horizon")
+        if checkpoint.get("action_timing") != "held":
+            raise AKMWError(
+                "SNAPSHOT_INCOMPATIBLE",
+                "Use the original Player and action timing to restore this checkpoint",
+            )
         prefix = checkpoint["prefix"]
         if set(candidate) <= {"suffix", "checkpoints"}:
             if not isinstance(candidate.get("suffix"), list):

@@ -1159,7 +1159,8 @@ struct BattleDevChannel::Impl {
 
     std::string HandleWithdraw(BattleStartup& battle, il2cpp::Runtime& runtime,
                                std::optional<std::uint32_t> unit_uid,
-                               const std::optional<std::string>& char_id) {
+                               const std::optional<std::string>& char_id,
+                               std::optional<std::uint32_t> immediate_frame) {
         auto* controller = RequirePlayingController(battle, runtime);
         if (UnboxValue<bool>(runtime, runtime.Call(controller, "get_isAutoReplayOn"))) {
             throw CommandFailure("auto_replay_active",
@@ -1175,14 +1176,9 @@ struct BattleDevChannel::Impl {
                                  "Unit " + actual_id + " is not manually withdrawable");
         }
         std::array<void*, 1> args{unit};
-        const bool queued = UnboxValue<bool>(
-            runtime, runtime.Call(controller, runtime.FindBoundMethod(native::MethodId::PlayerOpWithdraw), args));
-        if (!queued) {
-            throw CommandFailure("operation_rejected",
-                                 "PlayerOp_Withdraw rejected for " + actual_id);
-        }
-        return Header(true, "withdraw") +
-            ",\"queued\":true,\"pending_ops\":" + std::to_string(PendingOpsCount(runtime, controller)) +
+        const auto receipt = SubmitPlayerOp(battle, runtime, controller, native::MethodId::PlayerOpWithdraw,
+                                            args, "PlayerOp_Withdraw rejected for " + actual_id, immediate_frame);
+        return Header(true, "withdraw") + receipt +
             ",\"instance_uid\":" + std::to_string(actual_uid) +
             ",\"char_id\":" + QuoteJson(actual_id) + "}\n";
     }
@@ -1258,9 +1254,9 @@ struct BattleDevChannel::Impl {
             std::optional<std::uint32_t> immediate_frame;
             if (req.Has("immediate_frame")) {
                 const auto frame = req.OptionalUInt64("immediate_frame");
-                if ((cmd_name != "deploy" && cmd_name != "skill") || !frame ||
+                if ((cmd_name != "deploy" && cmd_name != "skill" && cmd_name != "withdraw") || !frame ||
                     *frame > (std::numeric_limits<std::uint32_t>::max)()) {
-                    throw CommandFailure("invalid_request", "immediate_frame requires deploy or skill and a uint32 frame");
+                    throw CommandFailure("invalid_request", "immediate_frame requires deploy, skill or withdraw and a uint32 frame");
                 }
                 immediate_frame = static_cast<std::uint32_t>(*frame);
             }
@@ -1308,7 +1304,7 @@ struct BattleDevChannel::Impl {
                     unit_uid = static_cast<std::uint32_t>(*val);
                 }
                 auto char_id = req.OptionalString("char_id");
-                return HandleWithdraw(battle, runtime, unit_uid, char_id);
+                return HandleWithdraw(battle, runtime, unit_uid, char_id, immediate_frame);
             }
             return ErrorReply(cmd_name, "invalid_command", "Unknown command: " + cmd_name);
         } catch (const CommandFailure& err) {

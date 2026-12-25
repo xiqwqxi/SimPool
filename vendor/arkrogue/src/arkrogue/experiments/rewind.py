@@ -3,7 +3,7 @@
 import time
 
 from .checkpoint import digest, state_digest
-from .effects import action_groups, witness
+from .effects import action_groups, read_immediate, witness
 
 
 def branches(cases, at, through):
@@ -14,9 +14,7 @@ def branches(cases, at, through):
     for case in cases:
         if "resume" in case or "save_at" in case:
             raise ValueError("Cannot combine replay and live checkpoints")
-        groups = action_groups(case["actions"])
-        if any(at <= t < through and len(group) > 1 for t, group in groups.items()):
-            raise ValueError("Same-frame deployments must precede the rewind window")
+        action_groups(case["actions"])  # Validate frame order across the full prefix.
         common = {k: case[k] for k in ("seed", "stage", "runes", "operators")}
         if "crisis" in case:
             common["crisis"] = case["crisis"]
@@ -73,9 +71,11 @@ def probe(client, original, spec, log, submit):
     def identity(state):
         return digest({k: state[k] for k in ("hand", "characters", "enemies")})
 
+    saved_roster = roster(original)
     log("lab_save", at=at, receipt=command("save"), state_sha256=baseline)
     for i, actions in enumerate(spec["arms"]):
         state = original
+        roster_changed = False
         if i:
             receipt = command("restore")
             state = client.state()
@@ -91,29 +91,40 @@ def probe(client, original, spec, log, submit):
                 raise RuntimeError("Managed checkpoint mismatch before branch")
         start = time.monotonic()
         log("lab_arm", arm=i, actions=actions)
-        for action in actions:
-            tick = action["at"]
+        for tick, group in action_groups(actions).items():
             if state["frame"] < tick:
                 state = client.step(
                     frames=tick - state["frame"], timeout=180, poll_interval=0.01
                 )["state"]
             boundary(state, tick, original)
-            if action.get("skill") and [
-                u.get("skill_id")
-                for u in state["characters"]
-                if u["id"] == action["target"]
-            ] != [action["skill"]]:
-                raise ValueError("Equipped skill mismatch")
-            receipt = submit(client, action)
-            if not receipt.get("queued"):
-                raise RuntimeError("Branch command not queued")
-            after = client.step(frames=1, timeout=180, poll_interval=0.01)["state"]
-            boundary(after, tick + 1, original)
-            effect = witness(action, receipt, state, after)
-            log("lab_effect", arm=i, action=action, receipt=receipt, effect=effect)
-            if not effect:
-                raise RuntimeError("Unconfirmed branch action")
-            state = after
+            for index, action in enumerate(group):
+                if action.get("skill") and [
+                    u.get("skill_id")
+                    for u in state["characters"]
+                    if u["id"] == action["target"]
+                ] != [action["skill"]]:
+                    raise ValueError("Equipped skill mismatch")
+                receipt = submit(client, action)
+                after = read_immediate(client, action, receipt, state)
+                # A spawn and withdrawal can cancel out before the next frame
+                # while still changing the managed object pool.
+                roster_changed |= roster(after) != saved_roster
+                effect = witness(action, receipt, state, after)
+                log(
+                    "lab_effect",
+                    arm=i,
+                    action=action,
+                    receipt=receipt,
+                    effect=effect,
+                    state=after,
+                    **({"before": state} if index == 0 else {}),
+                )
+                if not effect:
+                    raise RuntimeError("Unconfirmed branch action")
+                state = after
+            # Keep the same step boundaries as the unbranched replay.
+            state = client.step(frames=1, timeout=180, poll_interval=0.01)["state"]
+            boundary(state, tick + 1, original)
         if state["frame"] < through:
             state = client.step(
                 frames=through - state["frame"], timeout=180, poll_interval=0.01
@@ -126,7 +137,7 @@ def probe(client, original, spec, log, submit):
             state_sha256=state_digest(state),
             seconds_in_arm=time.monotonic() - start,
         )
-        if roster(state) != roster(original):
+        if roster_changed or roster(state) != saved_roster:
             raise RuntimeError(
                 "Active unit left the saved generation or a new one appeared"
             )

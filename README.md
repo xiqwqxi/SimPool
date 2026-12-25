@@ -2,15 +2,15 @@
 
 SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗。输入一份 JSON 操作轴，就可以看单局结果、并行筛选一批变体，或把候选胜局交给普通 Player 独立复跑。支持命令行、JSONL 和 Python。
 
-**[下载 Windows x64 便携包](https://github.com/xiqwqxi/SimPool/releases/latest/download/SimPool-win-x64.zip)** · [批量调用与结果字段](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
+**[下载 0.1.3 源码](https://github.com/xiqwqxi/SimPool/archive/refs/tags/v0.1.3.zip)** · [原生 Player](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.3) · [批量接口](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
 
-**升级到 0.1.2** 时请解压到新目录并重新执行 `setup`。本版更换了原生 Player，单独更新脚本无法启用同帧操作。保留旧目录用于复核旧任务。
+**升级到 0.1.3** 请在新目录准备源码并重新执行 `setup`。本版更新了原生 Player，单条动作也改为当帧执行，旧轴的技能可用性和终局可能变化。保留旧目录以恢复旧任务，新版复跑请使用新任务目录。
 
 ## 第一次跑
 
-准备 Windows x64、[Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe) 和兼容的 Windows 游戏客户端（中国大陆版）。建议解压到本地 NTFS 短路径，例如 `D:\SimPool`。便携包包含 Python、驱动、原生组件及对应源码，无需另外安装 Python 或编译器。
+准备 Windows x64、[Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe) 和兼容的 Windows 游戏客户端（中国大陆版）。建议使用本地 NTFS 短路径，例如 `D:\SimPool`。无需另装 Python 或编译器。
 
-1. 解压外层 ZIP，保留目录里的 `runtime.zip`。在 `sim.cmd` 所在目录打开 PowerShell。
+1. 下载源码并解压，或用 Git 克隆仓库。在 `sim.cmd` 所在目录打开 PowerShell。
 2. 把下方目录换成游戏安装目录，确认其中有 `GameAssembly.dll` 和以 `_Data` 结尾的数据文件夹。可以关闭官方游戏，不用登录。
 3. 运行以下命令。首次准备要导入本地材料、建立索引并静音启动一次独立 Player，可能需要几分钟。
 
@@ -22,13 +22,15 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 
 `doctor` 的 `ok` 为 `true` 表示配置和文件检查通过。`demo` 会完整跑一局 [1-7 示例](examples/1-7.json)，返回 `job` 路径、`finished` 和 `counts`。在本次验收版本上，示例得到 `"counts": {"won": 1}`。拿到结果后可用 `.\sim.cmd stats <job路径>` 查看耗时。
 
-仓库和 ZIP 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。默认首次准备从 ArkRogue 的 GitHub Release 下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。离线机器可提前备好便携包和这个文件。
+仓库和 Player 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。首次运行会从 [0.1.2 归档](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.2) 提取固定的 Python 环境和依赖，用 [0.1.3 的 Player](https://github.com/xiqwqxi/SimPool/releases/download/v0.1.3/ArkRoguePlayer.exe) 替换其中的旧程序，核对摘要后安装。`setup` 还会按需下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。
+
+离线安装时，提前把 0.1.2 归档内的 `runtime.zip` 和 0.1.3 的 `ArkRoguePlayer.exe` 放在 `sim.cmd` 旁。用下面的命令指定空白 Unity 运行包。
 
 ```powershell
 .\sim.cmd setup --client "D:\Games\GameClient" --unity-runtime "D:\Downloads\unity.zip" --no-download
 ```
 
-从 Git 克隆的源码首次运行会从本仓库对应版本下载便携包，仅提取并校验 `runtime.zip`。离线时可手动把同一版本的 `runtime.zip` 放在 `sim.cmd` 旁。`--no-download` 控制 Unity 准备阶段。无需改动游戏安装目录。
+`--no-download` 控制 Unity 准备阶段。无需改动游戏安装目录。
 
 ## 写一条轴
 
@@ -45,7 +47,7 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 - `won` 是筛选胜局。`--confirm` 在筛选结束后用普通 Player 复跑，复核结果在 `confirmation/index.json`。`confirmed` 表示离线独立复现。游戏版本、种子、批量步进和模式都可能影响结果，实机复现仍需验证。
 - 常用入口有 `.\sim.cmd start --help`、`.\sim.cmd sim --help` 和 `.\sim.cmd arkrogue --help`。相对路径以 `sim.cmd` 所在目录为准。
 
-## 同帧部署
+## 同帧部署、技能与撤退
 
 将多条部署的 `at` 写成同一帧，执行顺序就是数组顺序。末尾可以再接一次已就绪的技能。下面的[第 7 帧示例](examples/same-frame.json)会先部署角色，再放置刚解锁的装置，最后开启技能。编队中的第二名角色提供初始技力。
 
@@ -54,6 +56,14 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 ```
 
 在已验证的客户端上，这个短测试会在第 18 帧主动停止，`status` 为 `horizon`。查看 `actions` 中的三条回执，`applied_frame` 均应为 `7`，`effect` 依次为 `landed`、`landed` 和 `skill_state`。详见[同帧操作规则](docs/API.md#同帧操作)。
+
+[同格替换示例](examples/same-frame-refund.json) 在第 170 帧连续撤退、部署六次。原生逻辑逐步计算费用和部署位。用下面的命令对照六种步长，默认只保留一份报告。
+
+```powershell
+.\sim.cmd python tools/compare_steps.py examples/same-frame-refund.json --out runs/check-steps --horizon 184
+```
+
+报告中的 `ok` 只表示本次各步长结果一致且动作均有见证。对照客户端时先确认[事件采样时点](docs/API.md#推进步长与精度对照)。
 
 ## 并行、提前停止和恢复
 

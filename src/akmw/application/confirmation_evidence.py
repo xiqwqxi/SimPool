@@ -178,6 +178,7 @@ def inspect_replay(case: Path, plan: dict, runtime: dict) -> dict:
     _members(case, s["sha256"], _FILES)
     _require(before == sha256(case / "summary.json"), "Replay summary changed during inspection")
     return dict(
+        **({"action_timing": s["action_timing"]} if "action_timing" in s else {}),
         **{
             k: s[k]
             for k in (
@@ -246,6 +247,7 @@ def compare_replay(case: Path, inspected: dict, job_path: Path, row: dict) -> di
     actions = canonical_bytes([x["action"] for x in row["actions"]]) == canonical_bytes(
         plan["actions"]
     )
+    same_timing = row["worker"].get("action_timing") == inspected.get("action_timing")
     version = runtime_identity(row["worker"], standard=not plan["runes"])
     changed = first = through = inputs = None
     if mode == "full":
@@ -275,6 +277,11 @@ def compare_replay(case: Path, inspected: dict, job_path: Path, row: dict) -> di
         independent=True,
         identity_match=identity,
         actions_match=actions,
+        **(
+            {"action_timing_match": same_timing}
+            if "action_timing" in row["worker"] or "action_timing" in inspected
+            else {}
+        ),
         runtime_match=version == inspected["runtime"],
         snapshot_match=snapshot,
         input_match=inputs,
@@ -285,6 +292,7 @@ def compare_replay(case: Path, inspected: dict, job_path: Path, row: dict) -> di
         frame_delta=inspected["frame"] - row["frame"],
         matches=identity
         and actions
+        and same_timing
         and snapshot
         and terminal
         and inputs is not False

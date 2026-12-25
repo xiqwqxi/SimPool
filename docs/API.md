@@ -67,10 +67,22 @@ with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
 ]
 ```
 
-- 同帧多条指令支持按顺序部署不同目标，末尾可以接一次技能。撤退、连续开技能和动态决策不能混入这一组。帧号不得倒退。
+- 同帧的 `deploy`、`retreat`、`skill` 按输入顺序执行，可以重复目标、连续开技能、撤退后同格换人。是否可操作由游戏当时的费用、位置、部署位、技力及目标状态决定。帧号不得倒退。
 - 每一步都通过原生暂停操作执行，立即读取状态，再提交下一步。后一条能使用前一步刚生成的卡牌、单位和实际剩余费用。若后续操作被拒，筛选会返回 `rejected` 并保留先前结果，不会把它挪到下一帧，也不会撤销已执行的步骤。
-- 逐条检查 `actions[].receipt.immediate` 为 `true`、`applied_frame` 等于 `at`、`pending_ops` 为 `0`，并检查 `actions[].effect`。单动作帧仍沿用原有排队流程，在下一帧核验效果。`submitted` 统计实际提交数，`witnessed` 统计能从状态变化核实的动作数。
-- 组所在帧的常规观测、停止条件和 `save` 存点位于整组之前。下一帧存点包含整组。实验性 `fork` 允许在公共前缀使用同帧组，回退窗口内仍不支持它。
+- 0.1.3 起单条和多条计划动作都在暂停的指定帧执行。新记录带 `action_timing="held"`。逐条检查 `actions[].receipt.immediate` 为 `true`、`applied_frame` 等于 `at`、`pending_ops` 为 `0`，并检查 `actions[].effect`。`submitted` 统计实际提交数，`witnessed` 统计能从状态变化核实的动作数。同帧内登场又撤退的单位可能只出现在中间快照中。
+- 组所在帧的常规观测、停止条件和 `save` 存点位于整组之前。下一帧存点包含整组。实验性 `fork` 允许同帧操作，但若回退窗口发生不支持还原的实体变化，会拒绝回退。旧记录按旧时序检查，旧存点请用原版恢复。
+
+## 推进步长与精度对照
+
+```powershell
+.\sim.cmd python tools/compare_steps.py examples/same-frame-refund.json --out runs/steps --horizon 184 --steps 1 2 8 32 64 256
+```
+
+传入单份固定计划。工具依次用单实例快速开局运行，校验冻结输入和运行版本，按首次出现顺序归一化实例编号，保留帧内事件顺序。默认只保存 `report.json`，加 `--keep` 可留每局原始记录。首档是基准，`comparison.first_difference` 和 `first_event` 给出最早的事件差异，`first_action` 比较动作回执和前后费用、部署位，`terminal_equal` 比较终局。退出码 0 表示所测范围一致且动作都有见证，1 表示有差异、动作被拒或证据不足，2 表示输入或运行错误。到达 `horizon` 只覆盖此前的战斗。
+
+- 对照实机时分别记录动作提交、实际状态变化和观察回调。普通实时战斗暂停时可以立即撤退并使用当帧返还的费用。框架手动步进可能先将操作排队。同一帧的不同采样点也可能读到不同结果。
+- `enemy_born` 是出生回调，`appeared` 表示在帧快照中首次出现，首次移动另记为 `changed`。离线加速使用确定性时钟。普通 7-18 的一次对照中，离线首敌在 F32 出现，实时客户端暂停直读为 F33，框架逐帧记录为 F34。不要给所有事件统一平移帧号。
+- `hp_set` 记录写入回调，`changed.hp_raw` 记录帧间差值，两者不能相加。复活等机制可绕过写入回调。用 `frame_only_hp_changes` 查找仅从帧状态观察到的变化，缺少来源时保留未知。
 
 ## 读结果、停止和恢复
 
@@ -109,4 +121,4 @@ if summary["counts"].get("won"):
     print(confirm_wins(".", "runs/python", limit=1))
 ```
 
-上段沿用前面构造的 `row`。多批连续搜索可用 `keep_alive=True`，同一池内每批 `wait()` 完成后再提交下一批。动态控制可给 `submit` 传 `policy(case_id, state)`、稳定的 `policy_id` 及 `decide_at=[...]`，决策帧不能与已有动作重合。回调返回当前帧动作、`{"stop": "reason"}` 或 `None`。恢复时传入原回调和相同的 ID。
+上段沿用前面构造的 `row`。多批连续搜索可用 `keep_alive=True`，同一池内每批 `wait()` 完成后再提交下一批。动态控制可给 `submit` 传 `policy(case_id, state)`、稳定的 `policy_id` 及 `decide_at=[...]`。回调读取该帧动作执行前的状态。返回当前帧动作时追加在同帧脚本末尾，返回 `{"stop": "reason"}` 时在整组前停止，返回 `None` 时照常执行脚本。恢复时传入原回调和相同的 ID。

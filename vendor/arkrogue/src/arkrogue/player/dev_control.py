@@ -579,9 +579,12 @@ class BattleDevClient:
         *,
         confirm: bool = False,
         confirm_frames: int = 2,
+        immediate_frame: int | None = None,
     ) -> dict[str, Any]:
         selector = _target_selector(unit, uid_key="unit_uid", id_key="char_id")
-        res = self._request({"cmd": "withdraw", **selector})
+        request = {"cmd": "withdraw", **selector}
+        self._frame_option(request, immediate_frame, confirm)
+        res = self._request(request)
         if not confirm:
             return res
         step_res = self.step(frames=confirm_frames, wait=True)

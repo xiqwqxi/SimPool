@@ -7,7 +7,7 @@ from pathlib import Path
 
 from arkrogue.core.battle_wire import encode_battle_input
 
-from .effects import witness
+from .effects import ACTION_TIMING, witness
 
 
 def focus_result(states, case):
@@ -46,6 +46,9 @@ def focus_result(states, case):
 
 def recorded_effects(rows, states):
     """Replay held groups against each intermediate snapshot, not a shared final unit."""
+    timing = rows[0].get("action_timing") if rows else None
+    if timing not in (None, ACTION_TIMING):
+        raise ValueError("Unknown action timing")
     effects = []
     previous = None
     for index, row in enumerate(rows):
@@ -54,6 +57,8 @@ def recorded_effects(rows, states):
         action, receipt = row["action"], row["receipt"]
         tick = action["at"]
         if not receipt.get("immediate"):
+            if timing == ACTION_TIMING:
+                raise ValueError("Queued command in a held-frame recording")
             effects.append(witness(action, receipt, states[tick], states[tick + 1]))
             previous = None
             continue

@@ -13,7 +13,7 @@ from akmw.contracts.errors import AKMWError
 
 from .crisis import is_crisis, verify_frozen
 from .crisis import receipt as crisis_receipt
-from .deployments import by_frame, check_requests
+from .deployments import by_frame, check_requests, held_actions
 from .runtime import sha256, write
 
 
@@ -289,7 +289,8 @@ def inspect_case(directory: Path, frame=None, unit=None):
     )
     plan = json.loads((directory / "plan.json").read_bytes())
     actions = plan.get("actions", [])
-    if len(actions) != len(by_frame(actions)):
+    first = json.loads(lines[0])
+    if held_actions(first, summary) or len(actions) != len(by_frame(actions)):
         last = terminal["frame"]
         due = [a for a in actions if a["at"] < last]
         rows = list(map(json.loads, lines))
@@ -297,7 +298,7 @@ def inspect_case(directory: Path, frame=None, unit=None):
         require(
             rows[-1]["submitted"] == summary["submitted"] == len(due)
             and summary["witnessed"] == sum(bool(r["effect"]) for r in effects),
-            "Changed grouped operation count",
+            "Changed operation count",
         )
     if "crisis" in summary or is_crisis(record.get("input", {}).get("stage", {}).get("id", "")):
         verify_frozen(plan, record["input"])
@@ -306,7 +307,7 @@ def inspect_case(directory: Path, frame=None, unit=None):
             and summary.get("crisis") == crisis_receipt(plan["crisis"])
             and summary["stage"] == plan["stage"]
             and summary["seed"] == plan["seed"]
-            and json.loads(lines[0])["state"]["life_point"] == plan["crisis"]["life"],
+            and first["state"]["life_point"] == plan["crisis"]["life"],
             "Archived crisis selection mismatch",
         )
     if (
@@ -314,7 +315,7 @@ def inspect_case(directory: Path, frame=None, unit=None):
         or "standard" in summary
         or "standard" in record.get("input", {}).get("stage", {})
     ):
-        opening = json.loads(lines[0])["state"]
+        opening = first["state"]
         observed = standard_observation(plan, record, opening, summary["runtime"])
         require(
             observed == summary.get("standard")
@@ -343,6 +344,7 @@ def archive(directory, plan, worker, state, horizon):
         "Incomplete control journal",
     )
     finish = rows[-1]
+    held = held_actions(rows[0], worker)
     path = Path(finish["record"]).resolve(strict=True)
     require(path.parent == (state / "records").resolve(), "Record outside worker slot")
     source = path.with_suffix(".events.jsonl")
@@ -382,6 +384,7 @@ def archive(directory, plan, worker, state, horizon):
             and [r["before"] for r in rows if r["kind"] == "saved"] == [plan["save_at"]],
             "Missing checkpoint confirmation",
         )
+        held_actions(rows[0], json.loads((directory / "checkpoint.json").read_bytes()))
         files.append("checkpoint.json")
     summary = dict(
         schema="akmw-arkrogue-case/1",
@@ -406,6 +409,8 @@ def archive(directory, plan, worker, state, horizon):
         sha256={name: sha256(directory / name) for name in files},
     )
     standard = standard_observation(plan, record, samples[0], worker)
+    if held:
+        summary["action_timing"] = "held"
     if plan.get("crisis"):
         summary["crisis"] = crisis_receipt(plan["crisis"])
     if standard is not None:

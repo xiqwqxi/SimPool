@@ -185,16 +185,32 @@ class ScreeningTests(unittest.TestCase):
         action = dict(kind="retreat", at=5, target="u", instance_uid=8)
         self.controller.return_value = {"action": action}
         self.client.withdraw.return_value = dict(
-            pid=79, char_id="u", instance_uid=8, queued=True
+            pid=79,
+            char_id="u",
+            instance_uid=8,
+            cmd="withdraw",
+            queued=False,
+            immediate=True,
+            pending_ops=0,
+            applied_frame=5,
         )
+        removed = dict(self.state, characters=[])
+        self.client.state.return_value = removed
         after = dict(self.state, frame=6, characters=[], screen_hit="unit_left")
         self.client.step.return_value = dict(start_frame=5, target_frame=6, state=after)
-        _, stop = self.run_case(
-            stop_when=[dict(on="unit_left", target="u")], decide_at=[5]
+        task = dict(
+            self.task, stop_when=[dict(on="unit_left", target="u")], decide_at=[5]
+        )
+        _, stop = drive(
+            self.client, self.state, task, 64, self.log, self.controller, selective=True
         )
         self.assertEqual(stop, dict(kind="unit_left", at=6, target="u"))
-        self.log.assert_any_call("effect", at=5, frame=6, effect="removed")
-        self.client.withdraw.assert_called_once_with(8)
+        self.log.assert_any_call(
+            "effect", action=action, at=5, frame=5, effect="removed", state=removed
+        )
+        self.log.assert_any_call("sample", target=6, state=after)
+        self.client.withdraw.assert_called_once_with(8, immediate_frame=5)
+        self.assertEqual(self.client.step.call_args.kwargs["frames"], 1)
         self.assertEqual(self.client.step.call_args.kwargs["until_left"], "u")
 
     def test_only_confirmed_rejections_are_isolated(self):

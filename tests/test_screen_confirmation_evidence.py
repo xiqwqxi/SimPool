@@ -23,7 +23,9 @@ def _read(file):
     return json.loads(file.read_bytes())
 
 
-def _case(root: Path, *, standard=False, outcome="win", leak=False, suffix=False, group=False):
+def _case(
+    root: Path, *, standard=False, outcome="win", leak=False, suffix=False, group=False, held=False
+):
     case = root / "slot-1" / "00-plan-000"
     case.mkdir(parents=True)
     records = root / "records"
@@ -146,7 +148,16 @@ def _case(root: Path, *, standard=False, outcome="win", leak=False, suffix=False
         ),
         dict(kind="finish", record=str(file), submitted=1, drive_seconds=1, outcome=outcome),
     ]
-    if group:
+    worker = dict(runtime, pid=17)
+    if held:
+        journal[0]["action_timing"] = worker["action_timing"] = "held"
+        journal[1]["state"].update(paused=True, stepping=False, step_batch=64)
+        journal[2]["receipt"].update(queued=False, immediate=True, applied_frame=1, pending_ops=0)
+        journal[4].update(
+            frame=1, action=action, state=dict(journal[1]["state"], characters=[unit])
+        )
+        journal[3], journal[4] = journal[4], journal[3]
+    elif group:
         skill = dict(kind="skill", at=1, target="char_x", skill="burst")
         actions.append(skill)
         journal[2]["receipt"].update(queued=False, immediate=True, applied_frame=1, pending_ops=0)
@@ -192,7 +203,7 @@ def _case(root: Path, *, standard=False, outcome="win", leak=False, suffix=False
             journal[3],
         ]
     _stream(case / "events.jsonl", journal)
-    archive(case, plan, dict(runtime, pid=17), root, 8)
+    archive(case, plan, worker, root, 8)
     return case, plan, runtime
 
 
@@ -321,6 +332,25 @@ def test_ordinary_screen_comparison(tmp_path, different):
     (tmp_path / row["directory"] / "frames.jsonl").write_bytes(b"")
     with pytest.raises(ValueError, match="Changed evidence"):
         compare_replay(case, result, tmp_path, row)
+
+
+def test_revision_timing_must_match_for_confirmation_and_cannot_be_downgraded(tmp_path):
+    case, plan, runtime = _case(tmp_path, held=True)
+    result = inspect_replay(case, plan, runtime)
+    assert result["action_timing"] == "held" and result["witnessed"] == 1
+    row = _screen(tmp_path, case, runtime)
+    diff = compare_replay(case, result, tmp_path, row)
+    assert not diff["matches"] and not diff["action_timing_match"]
+    row["worker"]["action_timing"] = "held"
+    assert compare_replay(case, result, tmp_path, row)["matches"]
+    events = list(map(json.loads, (case / "events.jsonl").read_bytes().splitlines()))
+    events[2]["receipt"].update(queued=True, immediate=False)
+    _stream(case / "events.jsonl", events)
+    summary = _read(case / "summary.json")
+    summary["sha256"]["events.jsonl"] = sha256(case / "events.jsonl")
+    _dump(case / "summary.json", summary)
+    with pytest.raises(AKMWError):
+        inspect_replay(case, plan, runtime)
 
 
 def test_receipt_only_and_same_process(tmp_path):

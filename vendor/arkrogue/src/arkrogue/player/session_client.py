@@ -82,8 +82,8 @@ class BattleSessionClient:
     def skill(self, target, **options):
         return self.battle.skill(target, **options)
 
-    def withdraw(self, target):
-        return self.battle.withdraw(target)
+    def withdraw(self, target, **options):
+        return self.battle.withdraw(target, **options)
 
     def wait_until(self, expr, **options):
         return self.battle.wait_until(expr, **options)

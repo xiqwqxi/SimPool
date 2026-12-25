@@ -117,8 +117,6 @@ class Requests:
         plan = prepare(plan, None, spec.horizon, False)
         if not self.policy and spec.decide_at:
             raise ValueError("Missing policy for decision points")
-        if set(spec.decide_at).intersection(a["at"] for a in plan["actions"]):
-            raise ValueError("Decision conflicts with a planned operation")
         if any(t > spec.horizon for t in plan["checkpoints"]):
             raise ValueError("Checkpoint outside horizon")
         plan["checkpoints"] = sorted(set(plan["checkpoints"]) | set(spec.observe))

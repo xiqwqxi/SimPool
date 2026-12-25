@@ -10,6 +10,7 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 from akmw.backends.arkrogue import ArkRogueEvaluator, ScreenJob
+from akmw.backends.arkrogue.deployments import by_frame
 from akmw.backends.arkrogue.plans import prepare
 from akmw.backends.arkrogue.runtime import runtime_identity, sha256
 from akmw.backends.arkrogue.screen.spec import digest
@@ -75,7 +76,14 @@ def _candidate(job, row):
     if any("instance_uid" in step["action"] for step in row["actions"]):
         return None, "session_local_action"
     plan = job.replay_plan(row["id"])
-    scripted = [a for a in plan["actions"] if a["at"] not in task["decide_at"]]
+    # Decisions append one operation or none. Preserve same-frame scripted orders.
+    expected = by_frame(task["plan"]["actions"])
+    policy = set(task["decide_at"])
+    scripted = []
+    for tick, group in by_frame(plan["actions"]).items():
+        if tick in policy and len(group) == len(expected.get(tick, ())) + 1:
+            group = group[:-1]
+        scripted.extend(group)
     if scripted != task["plan"]["actions"]:
         if scripted == task["plan"]["actions"][: len(scripted)]:
             return None, "unreached_script"

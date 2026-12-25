@@ -12,7 +12,7 @@ from akmw.contracts.errors import AKMWError
 from akmw.infra.paths import within
 
 from .comparison import digest_rows, frame_digests
-from .deployments import check_requests
+from .deployments import by_frame, check_chain, check_requests, held_actions
 from .plans import check_stages, prepare
 from .quiet import quiet_mode
 from .runtime import RUNTIME_KEYS, runtime_identity, sha256, write
@@ -145,8 +145,8 @@ def skill_times(plans, at, through, times):
     plan = prepare(plans[0], None, through, False)
     actions = plan["actions"]
     index = next((i for i, a in enumerate(actions) if a["at"] == at and a["kind"] == "skill"), None)
-    if index is None or (index + 1 < len(actions) and actions[index + 1]["at"] <= times[-1]):
-        raise ValueError("Need a skill at --at that stays before the next action")
+    if index is None or (index + 1 < len(actions) and actions[index + 1]["at"] < times[-1]):
+        raise ValueError("Need a skill at --at that does not move past the next action")
     return [
         dict(plan, actions=[*actions[:index], dict(actions[index], at=t), *actions[index + 1 :]])
         for t in times
@@ -212,9 +212,52 @@ def split_trace(events, record, at, through, arms):
     return prefix, suffixes
 
 
+def _check_arm_effects(actions, effects, saved, *, held):
+    """Validate queued singles and the ordered snapshots of held-frame groups."""
+
+    def roster(state):
+        return {
+            (side, u["id"], u["instance_uid"])
+            for side in ("characters", "enemies")
+            for u in state[side]
+        }
+
+    require([r["action"] for r in effects] == actions, "Changed branch actions")
+    offset = 0
+    for group in by_frame(actions).values():
+        steps = effects[offset : offset + len(group)]
+        offset += len(group)
+        if not held and len(group) == 1:
+            require(
+                steps[0]["effect"]
+                and steps[0]["receipt"]["queued"] is True
+                and not steps[0]["receipt"].get("immediate"),
+                "Unverified branch operation",
+            )
+            continue
+        before = steps[0].get("before")
+        require(
+            isinstance(before, dict)
+            and all(
+                before.get(k) == saved.get(k)
+                for k in ("session", "stage_id", "observed_seed", "step_batch")
+            ),
+            "Unrelated branch observation",
+        )
+        check_chain(group, steps, saved["pid"], before, won=True)
+        # Deployment followed by withdrawal may leave no frame-level roster trace.
+        original = roster(saved)
+        require(
+            roster(before) == original and all(roster(s["state"]) == original for s in steps),
+            "Branch changed the saved generation within a held frame",
+        )
+
+
 def review(directory, slot, worker, plans, at, through, references=None, *, controls=None):
     # Recheck the independent archives at comparison time, even after a live run.
-    versions = _check_plans(plans, at, through, references, controls=controls)
+    versions = _check_plans(
+        plans, at, through, references, controls=controls, held=held_actions(worker)
+    )
     runtime = runtime_identity(worker, standard=not plans[0]["runes"])
     journal = directory / "events.jsonl"
     rows = [json.loads(line) for line in journal.read_bytes().splitlines()]
@@ -223,6 +266,7 @@ def review(directory, slot, worker, plans, at, through, references=None, *, cont
         "Missing control journal",
     )
     opened = rows[0]["state"]
+    held = held_actions(rows[0], worker)
     pid, session = worker["pid"], opened["session"]
     require(
         opened["pid"] == pid
@@ -307,12 +351,11 @@ def review(directory, slot, worker, plans, at, through, references=None, *, cont
         idx = i % len(plans)
         actions = [a for a in plans[idx]["actions"] if at <= a["at"] < through]
         effects = [r for r in entries("lab_effect") if r["arm"] == i]
+        _check_arm_effects(actions, effects, samples[-1], held=held)
         state = results_row["state"]
         require(
             arm["arm"] == results_row["arm"] == i
             and actions == arm["actions"]
-            and [r["action"] for r in effects] == actions
-            and all(r["effect"] and r["receipt"]["queued"] for r in effects)
             and (state["pid"], state["session"], state["frame"]) == (pid, session, through),
             "Unverified branch operation or endpoint",
         )
@@ -381,6 +424,7 @@ def review(directory, slot, worker, plans, at, through, references=None, *, cont
     )
     return dict(
         schema="akmw-live-rewind/1",
+        **({"action_timing": "held"} if held else {}),
         **({"standard": standard} if standard else {}),
         experimental=True,
         certification_eligible=False,
@@ -412,7 +456,7 @@ def review(directory, slot, worker, plans, at, through, references=None, *, cont
     )
 
 
-def _check_plans(plans, at, through, references, *, preflight=False, controls=None):
+def _check_plans(plans, at, through, references, *, preflight=False, controls=None, held=None):
     if references is not None and len(references) != len(plans):
         raise ValueError("Expected one independent case per candidate")
     versions = {}
@@ -422,12 +466,6 @@ def _check_plans(plans, at, through, references, *, preflight=False, controls=No
     for i, plan in enumerate(plans):
         if _inputs(plan, at) != _inputs(plans[0], at):
             raise AKMWError("SNAPSHOT_INCOMPATIBLE", "All plans must have the same prefix")
-        arm = [a["at"] for a in plan["actions"] if at <= a["at"] < through]
-        if len(set(arm)) != len(arm):
-            raise AKMWError(
-                "SNAPSHOT_INCOMPATIBLE",
-                "Shared deployment frames must be outside the live rewind interval",
-            )
         if references:
             ref = references[i]
             if ref not in inputs:
@@ -448,6 +486,12 @@ def _check_plans(plans, at, through, references, *, preflight=False, controls=No
                             f"Observed window after {at} spans {limit['frames']} frames.",
                         )
                 inputs[ref] = _inputs(reference, through)
+                if (
+                    inputs[ref]["actions"]
+                    and held is not None
+                    and held_actions(summary.get("worker", summary)) != held
+                ):
+                    raise AKMWError("SNAPSHOT_INCOMPATIBLE", "Reference action timing differs")
                 versions[ref] = runtime_identity(summary.get("runtime"), standard=not plan["runes"])
             if _inputs(plan, through) != inputs[ref]:
                 raise AKMWError("SNAPSHOT_INCOMPATIBLE", "Invalid reference plan")
@@ -495,6 +539,7 @@ def verify_fork(path, references, *, screen_job=None):
     )
     directory = path / f"slot-{slot}"
     meta = json.loads((directory / "execution.json").read_bytes())
+    held_actions(meta, archived)
     startup = (directory / "startup.log").read_text(encoding="utf8", errors="replace")
     require(
         meta["plans"]
@@ -555,7 +600,7 @@ def fork(evaluator, candidates, *, at, through, out, slot=1, batch=64, reference
     plans = [prepare(p, None, through, False) for p in candidates]
     installation = evaluator.installation
     advisories = check_stages(plans, installation, [slot])
-    _check_plans(plans, at, through, references, preflight=True)
+    _check_plans(plans, at, through, references, preflight=True, held=True)
     installation.check(slot)
     root = evaluator.root
     dest = within(root, (root / out).relative_to(root).as_posix())

@@ -1,6 +1,6 @@
 # 从源码构建
 
-常规使用只需 [Windows 便携包](../README.md)。以下步骤面向要修改原生逻辑或重建运行包的人。导入客户端前就能构建。发布时务必使用干净工作树。
+常规使用按[首次安装说明](../README.md)操作。以下步骤面向要修改原生逻辑或重建运行环境的人。导入客户端前就能构建。发布时务必使用干净工作树。
 
 ## Python 驱动
 
@@ -26,7 +26,11 @@ Pop-Location
 
 产物在 `vendor/arkrogue/.local/installation/`，分别为 `player/ArkRoguePlayer.exe`、`lz4ak-native/lz4ak_native.dll`。保留本机编译报告用于复查，勿将报告纳入分发。编译时间和工具链会影响摘要。仅对自己从已审阅源码生成、并验证静音行为的产物更新 [二进制锁](../tools/runtime.lock.json) 的 `native` 字段。
 
-## 便携运行包
+## 更新原生 Player
+
+0.1.3 单独发布 `ArkRoguePlayer.exe`，沿用已固定的 Python 依赖。同步更新 `tools/bootstrap.ps1` 的 `$playerAsset` 地址和 `tools/runtime.lock.json` 的 Player 摘要。首次安装时会先校验依赖归档，再替换旧程序并核对新程序的摘要。测试本地编译产物时可将它放在 `sim.cmd` 旁，在新目录运行 `setup` 和 `doctor`。
+
+## 可选的依赖重建
 
 1. 按 [profile.json](../vendor/arkrogue/src/arkrogue/release/profile.json) 下载官方 Python 3.12.7 Windows x64 嵌入式 ZIP。使用 `wheels.json` 和 `tools/runtime.lock.json` 对应的 CPython 3.12 / win_amd64 wheel。后者补充驱动依赖和本次构建的 `tpk_ar`。提前在独立目录备好依赖。
 2. 下面以仓库的 `dist` 为本地构建目录。`tpk_ar` 来自 PyPI 同版本源码包。构建工具版本可能影响 wheel 摘要，出现差异时应核对源包、构建环境和文件内容，保留自己的锁和对应许可证。
@@ -42,4 +46,4 @@ python tools/pack_runtime.py --python dist/python-3.12.7-embed-amd64.zip --wheel
 ```
 
 3. `pack_runtime.py` 校验输入、排除调试文件、生成嵌入式搜索路径，并按上游便携版的方式让 UnityPy 音频导出器按需加载。重写 wheel 安装清单以匹配实际文件。输出包只含 Python、依赖及两个原生组件。
-4. 将输出摘要填入 `tools/bootstrap.ps1`，更新下载地址和版本。用 `git archive` 从已审查的提交导出源码，前缀为 `SimPool/`。仅在该目录中额外加入 `runtime.zip`。分发时保留对应源码、各项许可和声明，使用新的目录验证首次准备与 `demo`，不要重新压缩验收目录。
+4. 如要换用自建依赖，在 `tools/bootstrap.ps1` 设置对应的归档地址和摘要。保留对应源码、各项许可和声明，使用新目录验证首次准备与 `demo`，不要分发运行目录。

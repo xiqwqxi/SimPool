@@ -16,7 +16,7 @@ LOCAL = ROOT / ".akmw.local"
 CONFIG = LOCAL / "arkrogue.json"
 TABLES = LOCAL / "tables"
 PY = [sys.executable, "-I", "-B", "-X", "utf8"]
-HELP = """SimPool 0.1.2 | Windows x64 | offline battle screening
+HELP = """SimPool 0.1.3 | Windows x64 | offline battle screening
   sim.cmd setup --client "D:\\Games\\GameClient" [--workers 2] [--unity-runtime PATH]
   sim.cmd doctor [--workers N]              Check the installation without playing
   sim.cmd demo                              Run examples/1-7.json once
@@ -42,7 +42,9 @@ def check_native():
     for name, expected in lock["native"].items():
         path = STATE / "installation" / name
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            raise ValueError(f"Missing or changed binary: {name}. Install the matching release in a fresh folder.")
+            raise ValueError(
+                f"Missing or changed binary: {name}. Install the matching release in a fresh folder."
+            )
     return lock["native"]["player/ArkRoguePlayer.exe"]
 
 
@@ -77,7 +79,9 @@ def setup(args):
 
     client = args.client.resolve()
     if not (client / "GameAssembly.dll").is_file() or not (client / "Arknights_Data").is_dir():
-        raise ValueError("Choose the game folder containing GameAssembly.dll and its *_Data directory.")
+        raise ValueError(
+            "Choose the game folder containing GameAssembly.dll and its *_Data directory."
+        )
     digest = check_native()
     LOCAL.mkdir(exist_ok=True)
     if CONFIG.is_file() and Path(load(CONFIG)["client"]).resolve() != client:

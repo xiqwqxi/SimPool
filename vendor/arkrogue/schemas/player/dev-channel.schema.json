@@ -246,6 +246,7 @@
             "cmd": {
               "const": "withdraw"
             },
+            "immediate_frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
             "unit_uid": {
               "type": "integer",
               "minimum": 1,

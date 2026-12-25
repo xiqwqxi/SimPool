@@ -20,6 +20,7 @@ from arkrogue.core.errors import DomainError
 from arkrogue.core.state_access import state_lease
 from arkrogue.spec.resolution.models import encoded, identity
 
+from .effects import ACTION_TIMING
 from .replay import configure_scout, freeze_case, input_spec, preload
 from .screen_case import run_screen
 from .screen_pool import bind_output, publish
@@ -121,6 +122,10 @@ def process(request, *, args, app, host, resources, version, caches, freeze, ide
     if work.resolve() != work or not work.is_dir():
         raise ValueError("Unexpected trial directory")
     started = time.monotonic()
+    detail = dict(schema=PROTOCOL, token=token, digest=hashed, worker=identity)
+    scripted = (
+        {a["at"] for a in task["plan"]["actions"]} if task["decide_at"] else set()
+    )
 
     def decide(state):
         send("decision", token=token, state=state)
@@ -131,9 +136,12 @@ def process(request, *, args, app, host, resources, version, caches, freeze, ide
             state["frame"],
         ):
             raise RuntimeError("Unrelated screening decision")
-        return reply["decision"]
+        decision = reply["decision"]
+        if "action" in decision and state["frame"] in scripted:
+            # Preserve intent even if an earlier scripted action is rejected.
+            detail.setdefault("appended", []).append(decision["action"])
+        return decision
 
-    detail = dict(schema=PROTOCOL, token=token, digest=hashed, worker=identity)
     try:
         frozen = freeze(input_spec(task["plan"]))
     except (DomainError, ValueError, TypeError, KeyError, IndexError) as exc:
@@ -305,6 +313,7 @@ def run(args, request):
             identity = dict(
                 pid=pid,
                 batch=args.batch,
+                action_timing=ACTION_TIMING,
                 muted=True,
                 guards=guards,
                 fast_opening=fast,

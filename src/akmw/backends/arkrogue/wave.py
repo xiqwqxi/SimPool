@@ -6,7 +6,7 @@ from pathlib import Path
 
 from akmw.contracts.errors import AKMWError
 
-from .deployments import by_frame, check_groups
+from .deployments import check_groups, held_actions, held_ticks
 from .plans import prepare
 from .runtime import runtime_identity
 from .trace import inspect_case, require
@@ -65,7 +65,8 @@ def read_rejection(path: Path, plan: dict) -> dict:
         )
         frame = first["state"]["frame"]
         session = first["state"]["session"]
-        grouped = {tick for tick, group in by_frame(plan["actions"]).items() if len(group) > 1}
+        held_actions(first, worker)
+        grouped = held_ticks(plan["actions"], first)
         pending = None
         submitted = 0
         for row in rows[:-1]:

@@ -9,7 +9,7 @@ from uuid import uuid4
 from akmw.infra.paths import within
 
 from ..crisis import receipt as crisis_receipt
-from ..deployments import by_frame, check_groups, check_steps
+from ..deployments import by_frame, check_groups, check_steps, held_actions
 from ..runtime import sha256
 from ..trace import require, scan, standard_observation
 from .spec import frame_gate
@@ -38,6 +38,7 @@ def _journal(rows, task, record, worker, *, summary=False):
         rows[0]["kind"] == "opening" and rows[-1]["kind"] == "finish", "Missing screen boundaries"
     )
     plan = task["plan"]
+    held = held_actions(rows[0], worker)
     end = rows[-1]
     stop = end["stop"]
     final = end["frame"]
@@ -76,6 +77,7 @@ def _journal(rows, task, record, worker, *, summary=False):
     require(state["frame"] <= ticks[0], "Missed screening opening")
     samples = []
     actions = []
+    grouped = []
     pending = None
     rejection = None
     pos = 0
@@ -128,14 +130,15 @@ def _journal(rows, task, record, worker, *, summary=False):
                 break
             if "action" in decision:
                 action = decision["action"]
-                require(
-                    not group and action["at"] == tick and tick in policy,
-                    "Unexpected policy action",
-                )
-                group = (action,)
+                require(action["at"] == tick and tick in policy, "Unexpected policy action")
+                group = (*group, action)
+                probes.discard(tick + 1)
         if tick == horizon:
             require(stop == {"kind": "horizon", "at": tick}, "Missing horizon stop")
             break
+        immediate = held or len(group) > 1
+        if immediate:
+            grouped.extend(group)
         rejecting = stop and stop["kind"] == "rejected" and stop["at"] == tick
         for action in group:
             if rejecting and pos < len(events) and events[pos]["kind"] == "rejected":
@@ -152,13 +155,13 @@ def _journal(rows, task, record, worker, *, summary=False):
             require(
                 row["action"] == action
                 and receipt["pid"] == record["pid"]
-                and (len(group) > 1 or receipt["queued"] is True)
+                and (immediate or (receipt["queued"] is True and not receipt.get("immediate")))
                 and receipt["char_id"] == action["target"],
                 "Unexpected screen action",
             )
             step = dict(action=action, receipt=receipt, effect=None)
             actions.append(step)
-            if len(group) == 1:
+            if not immediate:
                 pending = step
             else:
                 event = take("effect")
@@ -172,9 +175,9 @@ def _journal(rows, task, record, worker, *, summary=False):
         pos == len(events) and not pending and state["frame"] == final,
         "Incomplete screen journal",
     )
-    if len(scripted) != len(plan["actions"]):
+    if grouped:
         check_groups(
-            plan["actions"],
+            grouped,
             rows,
             record["pid"],
             final,
@@ -304,6 +307,14 @@ def verify(install, path, info, ticket, identity=None, *, archived=False):
     )
     rows = [json.loads(line) for line in events.read_bytes().splitlines()]
     require(rows[-1]["record"] == name, "Wrong native record")
+    if task["decide_at"] or "appended" in data:
+        shared = set(task["decide_at"]).intersection(a["at"] for a in plan["actions"])
+        appended = [
+            row["decision"]["action"]
+            for row in rows
+            if row["kind"] == "decision" and row["at"] in shared and "action" in row["decision"]
+        ]
+        require(data.get("appended", []) == appended, "Changed mixed-frame decisions")
     terminal, actions, samples = _journal(
         rows, task, record, worker, summary=info["record"] == "summary"
     )
@@ -377,14 +388,48 @@ def verify_summary(path, info, ticket, entry, executions):
         return
     plan = ticket["task"]["plan"]
     trace = entry["trace"]
+    held = held_actions(done["worker"])
     if entry["status"] != "missed_opening":
-        for tick, group in by_frame(plan["actions"]).items():
-            if len(group) < 2:
+        groups = by_frame(plan["actions"])
+        policy = set(ticket["task"]["decide_at"])
+        # A mixed-frame decision survives summary cleanup even if a preceding
+        # scripted operation was rejected before the callback's action ran.
+        for action in done.get("appended", []):
+            tick = action["at"]
+            require(tick in groups and tick in policy, "Unexpected mixed-frame decision")
+            groups[tick].append(action)
+            policy.remove(tick)
+        if held and entry["status"] == "rejected" and entry["frame"] not in groups:
+            require(entry["frame"] in policy, "Unexpected policy rejection")
+            groups[entry["frame"]] = [entry["stop"]["action"]]
+        retained = {}
+        if held or policy or any(len(g) > 1 for g in groups.values()):
+            for step in entry["actions"]:
+                tick = step["action"]["at"]
+                if held and tick not in groups:
+                    require(tick in policy, "Unexpected policy operation")
+                    groups[tick] = [step["action"]]
+                retained.setdefault(tick, []).append(step)
+        for tick, group in groups.items():
+            if not held and len(group) == 1 and tick not in policy:
                 continue
-            steps = [s for s in entry["actions"] if s["action"]["at"] == tick]
+            steps = retained.get(tick, ())
             rejected = tick == entry["frame"] and entry["status"] == "rejected"
             if tick >= entry["frame"] and not rejected:
-                require(not steps, "Deployment beyond terminal frame")
+                require(not steps, "Operation beyond terminal frame")
+                continue
+            require(group[0]["at"] == tick, "Wrong action frame")
+            if not held and len(group) == 1:
+                require(
+                    (not steps and entry["stop"]["action"] == group[0])
+                    if rejected
+                    else (
+                        len(steps) == 1
+                        and steps[0]["action"] == group[0]
+                        and steps[0]["receipt"]["queued"] is True
+                    ),
+                    "Missing or changed mixed-frame decision",
+                )
                 continue
             check_steps(
                 group,

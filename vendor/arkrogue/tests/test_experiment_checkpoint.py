@@ -65,6 +65,11 @@ class ExperimentTests(unittest.TestCase):
             return checkpoint(case, {"a": 2}, {"material": "version"}, state)
 
         previous = make()
+        self.assertEqual(previous["action_timing"], "held")
+        legacy = previous.copy()
+        del legacy["action_timing"]
+        with self.assertRaisesRegex(RuntimeError, "mismatch"):
+            verify_checkpoint(legacy, make())
         self.assertEqual(previous["prefix"]["actions"], [dict(at=4)])
         state["enemies"][0]["instance_uid"] += 1
         verify_checkpoint(previous, make())

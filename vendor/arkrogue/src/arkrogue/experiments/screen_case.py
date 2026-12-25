@@ -9,7 +9,7 @@ from arkrogue.core.battle_wire import encode_battle_input
 from arkrogue.player.dev_control import DevCommandError
 from arkrogue.player.session_client import BattleSessionClient
 
-from .effects import action_groups, observe_immediate, witness
+from .effects import ACTION_TIMING, action_groups, command_name, observe_immediate
 from .replay import submit, wait_ready
 from .standard import verify_standard
 
@@ -34,26 +34,26 @@ REJECTIONS = frozenset(
 )
 
 
-def attempt(client, action, state, *, immediate=False):
+def attempt(client, action, state):
     if action.get("skill") and [
         unit["skill_id"]
         for unit in state["characters"]
         if unit["id"] == action["target"]
     ] != [action["skill"]]:
         return None, {"code": "equipped_skill_or_target_mismatch"}
+    uid = action.get("instance_uid")
+    if "instance_uid" in action and (
+        action["kind"] != "retreat"
+        or not any(
+            unit["instance_uid"] == uid and unit["id"] == action["target"]
+            for unit in state["characters"]
+        )
+    ):
+        return None, {"code": "unit_not_found"}
     try:
-        if "instance_uid" in action:
-            uid = action["instance_uid"]
-            if action["kind"] != "retreat" or not any(
-                unit["instance_uid"] == uid and unit["id"] == action["target"]
-                for unit in state["characters"]
-            ):
-                return None, {"code": "unit_not_found"}
-            receipt = client.withdraw(uid)
-            if receipt.get("instance_uid") != uid:
-                raise RuntimeError("Withdrawal instance mismatch")
-        else:
-            receipt = submit(client, action, immediate=immediate)
+        receipt = submit(client, action)
+        if uid is not None and receipt.get("instance_uid") != uid:
+            raise RuntimeError("Withdrawal instance mismatch")
     except DevCommandError as exc:
         response = exc.response
         if (
@@ -61,13 +61,15 @@ def attempt(client, action, state, *, immediate=False):
             or not response
             or response.get("ok") is not False
             or response.get("pid") != state["pid"]
-            or response.get("cmd")
-            != {"retreat": "withdraw"}.get(action["kind"], action["kind"])
+            or response.get("cmd") != command_name(action)
         ):
             raise
         return None, {"code": exc.code, "message": exc.message}
-    expected_queued = not immediate
-    if receipt.get("queued") is not expected_queued or receipt["pid"] != state["pid"]:
+    if (
+        receipt.get("queued") is not False
+        or receipt.get("immediate") is not True
+        or receipt.get("pid") != state["pid"]
+    ):
         raise RuntimeError("Uncertain operation receipt")
     return receipt, None
 
@@ -95,7 +97,7 @@ def check_state(state, pid, session, plan, batch):
 def drive(
     client, state, task, batch, log, decide, *, reply_state=False, selective=False
 ):
-    """Observe each held action immediately and each queued action on the next frame."""
+    """Observe each action on its requested frame and retain the next clock sample."""
     plan = task["plan"]
     horizon = task["horizon"]
     actions = action_groups(plan["actions"])
@@ -128,9 +130,9 @@ def drive(
     pid, session = state["pid"], state["session"]
     if min(ticks) < state["frame"]:
         return state, {"kind": "missed_opening", "requested": min(ticks)}
-    pending = stop = None
+    after_action = stop = None
     for tick in sorted(t for t in ticks if t <= horizon):
-        if selective and tick in probes and pending is None:
+        if selective and tick in probes and tick != after_action:
             continue
         if tick > state["frame"]:
             reply = client.step(
@@ -144,17 +146,6 @@ def drive(
             if not previous_frame <= state["frame"] <= tick:
                 raise RuntimeError("Player crossed a screening boundary")
         log("sample", target=tick, state=state)
-        if pending:
-            action, receipt, previous = pending
-            if state["frame"] != action["at"] + 1:
-                raise RuntimeError("Missing frame after operation")
-            log(
-                "effect",
-                at=action["at"],
-                frame=state["frame"],
-                effect=witness(action, receipt, previous, state),
-            )
-            pending = None
         if not state["is_playing"]:
             break
         if state.get("screen_hit"):
@@ -172,25 +163,24 @@ def drive(
                 stop = {"at": tick, **decision["stop"]}
                 break
             if "action" in decision:
-                if group or tick not in task["decide_at"]:
-                    raise RuntimeError("Conflicting decision")
-                group = (decision["action"],)
+                action = decision["action"]
+                if tick not in task["decide_at"] or action["at"] != tick:
+                    raise RuntimeError("Decision outside its requested frame")
+                # The callback sees the pre-group state. Its action follows the script.
+                group = (*group, action)
         if tick == horizon:
             stop = {"kind": "horizon", "at": tick}
             break
-        immediate = len(group) > 1
         for action in group:
-            receipt, error = attempt(client, action, state, immediate=immediate)
+            receipt, error = attempt(client, action, state)
             if error:
                 stop = {"kind": "rejected", "at": tick, "action": action, **error}
                 log("rejected", action=action, error=error)
                 return state, stop
             log("submit", action=action, receipt=receipt)
-            if immediate:
-                state = observe_immediate(client, action, receipt, state, log)
-                check_state(state, pid, session, plan, batch)
-            else:
-                pending = action, receipt, state
+            state = observe_immediate(client, action, receipt, state, log)
+            check_state(state, pid, session, plan, batch)
+            after_action = tick + 1
     return state, stop
 
 
@@ -275,7 +265,7 @@ def run_screen(
             and opening["life_point"] != frozen["roguelike"]["hp"]
         ):
             raise RuntimeError("Invalid screening opening")
-        log("opening", state=opening, seed_variant=variant)
+        log("opening", state=opening, seed_variant=variant, action_timing=ACTION_TIMING)
         drive_start = time.monotonic()
         state, stop = drive(
             client,
