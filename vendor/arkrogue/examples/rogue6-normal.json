@@ -1,0 +1,19 @@
+{
+  "schema": "arkrogue-spec-v1",
+  "topic_id": "rogue_6",
+  "stage": "ro6_n_1_2",
+  "operators": [
+    {
+      "id": "char_123_fang",
+      "skill": 1
+    },
+    {
+      "id": "char_124_kroos",
+      "skill": 1
+    }
+  ],
+  "entry": {
+    "initial_cost": 13
+  },
+  "seed": 12345
+}

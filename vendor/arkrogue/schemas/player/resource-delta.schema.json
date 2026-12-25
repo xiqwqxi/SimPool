@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-resource-delta-v1"
+    },
+    "material_version": {
+      "type": "string"
+    },
+    "source_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "catalog_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "storage": {
+            "enum": [
+              "resource"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "bytes",
+          "sha256",
+          "storage"
+        ]
+      }
+    },
+    "store_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema",
+    "material_version",
+    "source_manifest_sha256",
+    "catalog_sha256",
+    "files",
+    "store_id"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

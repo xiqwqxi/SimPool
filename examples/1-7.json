@@ -1,0 +1,34 @@
+{
+  "stage": "main_01-07",
+  "seed": 108665618,
+  "runes": [],
+  "operators": [
+    {
+      "id": "char_264_f12yin",
+      "phase": 2,
+      "level": 90,
+      "potential": 6,
+      "trust": 100,
+      "skill_index": 2,
+      "skill_level": 7,
+      "mastery": 3,
+      "module": null
+    }
+  ],
+  "actions": [
+    {
+      "at": 90,
+      "kind": "deploy",
+      "target": "char_264_f12yin",
+      "row": 3,
+      "col": 1,
+      "dir": 1
+    },
+    {
+      "at": 330,
+      "kind": "skill",
+      "target": "char_264_f12yin",
+      "skill": "skchr_f12yin_2"
+    }
+  ]
+}

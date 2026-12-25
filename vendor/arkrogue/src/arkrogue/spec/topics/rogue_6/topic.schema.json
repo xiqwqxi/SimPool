@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "is_hunting": {
+      "type": "boolean"
+    },
+    "exploration": {
+      "type": "object",
+      "properties": {
+        "grade": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18
+        },
+        "floor": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "zone_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "normal_zone_visits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "zone_into_visits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "region_kind": {
+          "enum": [
+            "normal",
+            "portal"
+          ]
+        },
+        "zone_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "main_weather_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sub_weather_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "in_weather": {
+          "type": "boolean"
+        },
+        "is_weather_source": {
+          "type": "boolean"
+        },
+        "variations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "developments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "scraps": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "used_move_scrap": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          }
+        }
+      },
+      "required": [
+        "items",
+        "limit",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "wind_direction": {
+      "enum": [
+        "UP",
+        "RIGHT",
+        "DOWN",
+        "LEFT"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

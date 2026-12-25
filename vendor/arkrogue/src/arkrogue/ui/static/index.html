@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="arkrogue-token" content="__ARKROGUE_UI_TOKEN__">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("arkrogue-color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>ArkRogue 战前编配控制台</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar" aria-label="环境与常驻会话控制">
+    <div class="topbar-brand">
+      <span class="brand-mark" aria-hidden="true">AR</span>
+      <div>
+        <div class="brand-title">ArkRogue</div>
+        <div class="brand-sub" id="envSummary">正在检测本地环境…</div>
+      </div>
+    </div>
+
+    <div class="topbar-session" id="sessionBar"></div>
+
+    <div class="topbar-tools">
+      <label class="theme-select-wrap">
+        <span class="visually-hidden">界面主题</span>
+        <select id="themeSelect" class="compact-select" aria-label="界面主题">
+          <option value="system">跟随系统</option>
+          <option value="dark">深色主题</option>
+          <option value="light">浅色主题</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-ghost" id="btnRefreshEnv">刷新环境</button>
+    </div>
+  </header>
+
+  <div class="banner-region" id="globalBanner" hidden></div>
+
+  <main class="workspace">
+    <div class="editor-column">
+      <section class="panel" aria-labelledby="stageHeading">
+        <div class="panel-header">
+          <h2 id="stageHeading">1. 主题与关卡</h2>
+          <div class="panel-actions" id="topicSwitcher"></div>
+        </div>
+        <div id="stagePicker"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="squadHeading">
+        <div class="panel-header">
+          <h2 id="squadHeading">2. 干员与练度</h2>
+          <span class="muted" id="operatorCountBadge">0 名参战干员</span>
+        </div>
+        <div id="squadBuilder"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="relicsHeading">
+        <div class="panel-header">
+          <h2 id="relicsHeading">3. 分队与藏品</h2>
+          <span class="muted" id="relicCountBadge">0 件藏品</span>
+        </div>
+        <div id="relicsPanel"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="advancedHeading">
+        <div class="panel-header">
+          <h2 id="advancedHeading">4. 高级配置</h2>
+          <span class="muted">探索、天气、零件、入场状态与随机种子</span>
+        </div>
+        <div id="advancedPanel"></div>
+      </section>
+    </div>
+
+    <aside class="sidebar-column" aria-label="校验结果与开战控制">
+      <div class="sidebar-sticky" id="validationPane"></div>
+    </aside>
+  </main>
+
+  <!-- 启动常驻 Player 选项弹窗 -->
+  <dialog id="serveDialog" closedby="any" aria-labelledby="serveDialogTitle">
+    <form method="dialog" class="dialog-body" id="serveDialogForm">
+      <div class="dialog-header">
+        <h1 id="serveDialogTitle">启动常驻战斗窗口</h1>
+        <button type="submit" value="cancel" class="btn-icon" aria-label="关闭">✕</button>
+      </div>
+      <p class="muted">将在后台独立启动 ArkRoguePlayer，刷新或关闭本网页不会中断已打开的战斗窗口。</p>
+      <div class="form-stack">
+        <label class="field">
+          <span>绑定主题</span>
+          <select id="serveTopicSelect"></select>
+        </label>
+        <label class="check-row check-row-block" title="--review-result">
+          <input type="checkbox" id="serveReviewResult">
+          <span>
+            <strong>保留原版结算界面</strong>
+            <small class="field-help">打完后停留在原版结算画面，等待手动确认再结束本场（不勾则自动归档，方便快速切关）。</small>
+          </span>
+        </label>
+        <label class="check-row check-row-block" title="--enable-control">
+          <input type="checkbox" id="serveEnableControl">
+          <span>
+            <strong>开启实时战斗控制通道</strong>
+            <small class="field-help">仅在使用命令行或外部脚本自动暂停/下干员时需要开启，手动游玩无需勾选。</small>
+          </span>
+        </label>
+        <label class="check-row check-row-block" title="--enable-diagnostics">
+          <input type="checkbox" id="serveEnableDiagnostics">
+          <span>
+            <strong>采集运行与资源诊断日志</strong>
+            <small class="field-help">记录原版日志、BGM 与资源诊断，仅排障分析时需要，普通游玩无需勾选。</small>
+          </span>
+        </label>
+      </div>
+      <div class="dialog-footer">
+        <button type="submit" value="cancel" class="btn btn-ghost">取消</button>
+        <button type="submit" value="confirm" class="btn btn-primary" autofocus>启动常驻窗口</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- JSON 预览与导入弹窗 -->
+  <dialog id="jsonDialog" closedby="any" aria-labelledby="jsonDialogTitle">
+    <form method="dialog" class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="jsonDialogTitle">规格 JSON（arkrogue-spec-v1）</h1>
+        <button type="submit" value="cancel" class="btn-icon" aria-label="关闭">✕</button>
+      </div>
+      <p class="muted">可直接复制或粘贴完整 <code>arkrogue-spec-v1</code> JSON 并应用到当前表单。</p>
+      <textarea id="jsonTextarea" class="code-textarea" rows="18" spellcheck="false" aria-label="规格 JSON 内容"></textarea>
+      <div id="jsonDialogError" class="inline-error" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" id="btnCopyJson">复制 JSON</button>
+        <button type="button" class="btn btn-secondary" id="btnApplyJson">应用到表单</button>
+        <button type="submit" value="close" class="btn btn-primary">关闭</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 本地预设管理弹窗 -->
+  <dialog id="presetsDialog" closedby="any" aria-labelledby="presetsDialogTitle">
+    <form method="dialog" class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="presetsDialogTitle">本地预设（浏览器存储）</h1>
+        <button type="submit" value="cancel" class="btn-icon" aria-label="关闭">✕</button>
+      </div>
+      <div class="preset-save-row">
+        <input type="text" id="presetNameInput" placeholder="输入预设名称，例如：18难猎犬低配" aria-label="预设名称">
+        <button type="button" class="btn btn-primary" id="btnSavePreset">保存当前配置</button>
+      </div>
+      <div id="presetList" class="preset-list"></div>
+      <div class="dialog-footer">
+        <button type="submit" value="close" class="btn btn-ghost">关闭</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

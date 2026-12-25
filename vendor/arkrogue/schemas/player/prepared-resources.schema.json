@@ -1,0 +1,118 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-prepared-resources-v1"
+    },
+    "material_version": {
+      "type": "string"
+    },
+    "source_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "catalog_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "selected_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "initial_snapshots": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "storage": {
+            "enum": [
+              "resource",
+              "runtime"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "bytes",
+          "sha256",
+          "storage"
+        ]
+      }
+    },
+    "store_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "state_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resource_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scene_pairs_output": {
+      "description": "Absolute path where the Player atomically exports BattleMiscDB.levelScenePairs before EnvironmentReady.",
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "[\\r\\n\\u0000]"
+      }
+    },
+    "runtime_profile": {
+      "description": "The native adapter and core file digests required by the Player. The startup inventory is checked before the public environment is ready.",
+      "type": "object",
+      "properties": {
+        "profile_id": {
+          "const": "pc-v29-2026-11-22"
+        },
+        "binary_pe_sha256": {
+          "const": "83fde14b0d745a75e043a9e9ed2cf85b1a943cd61ca41ff033b8a57d509bb8b3"
+        },
+        "metadata_sha256": {
+          "const": "b441c2bcee7b8fd309894239156ebff019d36cf76180901f45a8a231e99b0084"
+        }
+      },
+      "required": [
+        "profile_id",
+        "binary_pe_sha256",
+        "metadata_sha256"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "material_version",
+    "source_manifest_sha256",
+    "catalog_sha256",
+    "selected_paths",
+    "initial_snapshots",
+    "files",
+    "store_id",
+    "state_root",
+    "resource_root",
+    "runtime_profile"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

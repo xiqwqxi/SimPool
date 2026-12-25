@@ -1,0 +1,458 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-spec-v1"
+    },
+    "topic_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/name"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "elite": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            {
+              "const": "max"
+            }
+          ]
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            {
+              "const": "max"
+            }
+          ]
+        },
+        "skill_level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        },
+        "mastery": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "module": {
+          "anyOf": [
+            {
+              "enum": [
+                0,
+                "max",
+                null
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                }
+              },
+              "required": [
+                "id",
+                "level"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "trust": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "potential": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "operators": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/name"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "template": {
+                "type": "string",
+                "minLength": 1
+              },
+              "skill": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              },
+              "elite": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  {
+                    "const": "max"
+                  }
+                ]
+              },
+              "level": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  {
+                    "const": "max"
+                  }
+                ]
+              },
+              "skill_level": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              },
+              "mastery": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "module": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      0,
+                      "max",
+                      null
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "level": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "level"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "trust": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              },
+              "potential": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "squad": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "layer": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "id",
+                "layer"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "relics": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "layer": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "id",
+              "layer"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "hp": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "max_hp": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "shield": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "gold": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "remain_population": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "initial_cost": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "char_buffs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/name"
+              },
+              "operators": {
+                "$ref": "#/$defs/operator_targets"
+              }
+            },
+            "required": [
+              "id",
+              "operators"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "random_targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "relic_id": {
+                "$ref": "#/$defs/name"
+              },
+              "operators": {
+                "$ref": "#/$defs/operator_targets"
+              }
+            },
+            "required": [
+              "relic_id",
+              "operators"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "emergency_operators": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/name"
+      }
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483646
+    },
+    "box_layout": {
+      "type": "object",
+      "properties": {
+        "stage_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "col": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "row",
+              "col",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "stage_id",
+        "boxes"
+      ],
+      "additionalProperties": false
+    },
+    "special_enemies": {
+      "type": "object",
+      "properties": {
+        "stage_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "stage_id",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "topic": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema",
+    "topic_id",
+    "stage",
+    "operators"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operator_targets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/name"
+      },
+      "minItems": 1
+    }
+  }
+}

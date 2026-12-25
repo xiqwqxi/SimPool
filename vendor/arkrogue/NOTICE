@@ -1,0 +1,32 @@
+SimPool distribution changes, 2026-12-25
+
+This copy is modified by the AKMW / SimPool project from seeastar/arkrogue
+at 3c442ba9e11a6f2afc1a72848f3b722bb4819cbd. Changes include offline battle
+plans, resident screening workers, quiet operation, native frame stepping,
+replay, observations and experimental branch comparison. The upstream
+license and additional permission below apply to this ArkRogue component.
+The SimPool launcher and driver are distributed separately in this tree.
+
+ArkRogue project code
+Copyright (c) 2026 ArkRogue Authors
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+Additional permission under GNU AGPL version 3, section 7
+
+The copyright holders of the ArkRogue code grant permission to
+link or combine covered project code with the Unity Player runtime and with
+code or data from a lawfully obtained Arknights Windows client. You may run and
+convey the resulting combination to the extent that you independently hold the
+necessary rights to its other components. You must continue to comply with the
+GNU AGPL for all covered code, including the corresponding source obligations.
+
+This permission grants no rights in Unity or the Arknights client, including
+its binaries, names, game data, levels, artwork or audio. Those remain subject
+to the rights holders' terms. ArkRogue is an independent community project.
+
+Rights holders may contact the maintainers through the project's GitHub issue
+tracker. For non-public reports, use the repository owner's GitHub profile
+contact channel. Include the affected file or release and a way to reply so
+the maintainers can investigate and respond to removal requests.
+https://github.com/seeastar/arkrogue/issues
+https://github.com/seeastar

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arkrogue"
+version = "0.1.0a1"
+description = "Windows x64 CLI for standalone game battles"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+dependencies = ["jsonschema", "UnityPy", "cryptography", "pymongo"]
+
+[project.scripts]
+arkrogue = "arkrogue.cli.app:main"
+arkr = "arkrogue.cli.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["arkrogue*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"arkrogue.materials" = ["compatibility.json", "import-profile.json"]
+"arkrogue.spec.topics.rogue_6" = ["topic.schema.json"]
+"arkrogue.release" = ["*.json", "*.lock"]
+
+[tool.setuptools.data-files]
+"share/arkrogue/schemas" = ["schemas/*.json"]
+"share/arkrogue/schemas/cli" = ["schemas/cli/*.json"]
+"share/arkrogue/schemas/assets" = ["schemas/assets/*.json"]
+"share/arkrogue/schemas/player" = ["schemas/player/*.json"]
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = [".local"]

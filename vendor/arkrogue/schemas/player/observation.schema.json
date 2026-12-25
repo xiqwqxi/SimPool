@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "arkrogue-observation-v1",
+  "title": "ArkRoguePlayer observation API v1",
+  "description": "Read-only Player observation replies.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-observation-v1"
+    },
+    "api": {
+      "type": "object",
+      "properties": {
+        "major": {
+          "const": 1
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "major",
+        "minor"
+      ],
+      "additionalProperties": false
+    },
+    "kind": {
+      "enum": [
+        "snapshot",
+        "units",
+        "waves",
+        "events",
+        "error"
+      ]
+    },
+    "session": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "frame": {
+      "type": [
+        "object",
+        "integer",
+        "null"
+      ]
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "instance_uid": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "collection": {
+            "enum": [
+              "character",
+              "enemy"
+            ]
+          },
+          "hp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_hp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "stack": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "remaining_seconds": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "parameters": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "baseline_attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "effects_available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "instance_uid",
+          "id",
+          "collection",
+          "hp",
+          "max_hp",
+          "attributes",
+          "baseline_attributes",
+          "effects_available",
+          "effects"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "waves": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "offset_seconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "enemy_id": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "random_candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "group": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "enemy_name": {
+                  "type": "string"
+                },
+                "spawned": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "random": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "offset_seconds",
+                "count",
+                "group",
+                "enemy_id",
+                "enemy_name",
+                "spawned",
+                "random"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "index",
+          "groups"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stream_id": {
+      "type": "string"
+    },
+    "collection": {
+      "enum": [
+        "character",
+        "enemy"
+      ]
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "next_offset": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "elapsed_seconds": {
+      "type": "number"
+    },
+    "active_wave": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "wave_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "code": {
+      "enum": [
+        "invalid_request",
+        "invalid_cursor",
+        "battle_unavailable",
+        "observation_unavailable",
+        "response_too_large"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "api",
+    "pid",
+    "stream_id",
+    "kind"
+  ],
+  "additionalProperties": true
+}

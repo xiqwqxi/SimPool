@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "arkrogue-operation-record-v1"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\r\\n\\u0000]+$"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "theme": {
+          "const": "rogue_6"
+        }
+      },
+      "required": [
+        "account_id",
+        "start",
+        "theme"
+      ]
+    },
+    "stage_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "saved_utc": {
+      "type": "string"
+    },
+    "duel_confirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "frame"
+      ]
+    },
+    "journal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logs": {
+          "type": "array",
+          "maxItems": 16384,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "timestamp": {
+                "type": "number",
+                "minimum": 0
+              },
+              "signiture": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "uniqueId": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "charId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "uniqueId",
+                  "charId"
+                ]
+              },
+              "op": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              "direction": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              "pos": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "row": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "col": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "row",
+                  "col"
+                ]
+              },
+              "extraInfo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "timestamp",
+              "signiture",
+              "op",
+              "direction",
+              "pos",
+              "extraInfo"
+            ]
+          }
+        },
+        "randomSeed": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "standardPlayTime": {
+              "type": "number",
+              "minimum": 0
+            },
+            "gameResult": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "remainingLifePoint": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "standardPlayTime",
+            "gameResult",
+            "remainingLifePoint"
+          ]
+        }
+      },
+      "required": [
+        "logs",
+        "randomSeed",
+        "metadata"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "run",
+    "stage_id",
+    "source_manifest_sha256",
+    "saved_utc",
+    "journal"
+  ]
+}

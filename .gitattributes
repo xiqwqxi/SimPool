@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+/native/framework/third_party/minhook-1.3.4/** -text

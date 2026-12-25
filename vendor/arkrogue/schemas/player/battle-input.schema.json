@@ -1,0 +1,567 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-battle-input-v1"
+    },
+    "material_version": {
+      "type": "string"
+    },
+    "source_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "catalog_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "rune_packages": {
+      "$ref": "rune-packages.schema.json"
+    },
+    "stage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "level_id": {
+          "type": "string"
+        },
+        "difficulty": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "node_type": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "standard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "diff_group": { "enum": [0, 1, 2, 4, 7] },
+            "stage_type": { "enum": ["MAIN", "SUB", "ACTIVITY", "DAILY"] },
+            "table_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          },
+          "required": ["diff_group", "stage_type", "table_sha256"]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "code",
+        "level_id",
+        "difficulty",
+        "node_type"
+      ]
+    },
+    "operators": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "base_id": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skin_id": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "potential_rank": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "favor_battle_phase": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skill_index": {
+            "type": "integer",
+            "minimum": -1
+          },
+          "skill_level": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "module": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "level"
+                ]
+              }
+            ]
+          },
+          "battle_masters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "level": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "level"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "base_id",
+          "template_id",
+          "skin_id",
+          "phase",
+          "level",
+          "potential_rank",
+          "favor_battle_phase",
+          "skill_index",
+          "skill_level",
+          "module"
+        ]
+      }
+    },
+    "roguelike": {
+      "type": "object",
+      "properties": {
+        "topic_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483646
+        },
+        "hp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_hp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shield": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gold": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remain_population": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "relics": {
+          "description": "Ordered references to original relics in the signed table for this topic. The id and layer of each instance are preserved.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "layer": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "layer"
+            ]
+          }
+        },
+        "squad": {
+          "description": "Optional original squad reference in the signed table for this topic.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "relic_id": {
+                  "description": "Optional legacy field. If present, it must match the original squad id for this material version.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "layer": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "layer"
+              ]
+            }
+          ]
+        },
+        "entry": {
+          "type": "object",
+          "properties": {
+            "emergency_operators": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "char_buffs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "operators": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "operator_indices": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "operators"
+                ]
+              }
+            },
+            "random_targets": {
+              "type": "array",
+              "description": "Selections bind a feature of one relic instance to an operator in the current roster.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "relic_id": {
+                    "description": "Optional identity of the signed relic at relic_index.",
+                    "type": "string"
+                  },
+                  "feature_key": {
+                    "description": "The original random target effect key at feature_index.",
+                    "type": "string"
+                  },
+                  "operators": {
+                    "description": "The target operator of this supported single-target effect.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "operator_indices": {
+                    "description": "Optional zero-based roster indices disambiguating repeated operators.",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "relic_index": {
+                    "description": "Zero-based index in the input relic list. Repeated relics keep separate indices.",
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "feature_index": {
+                    "description": "Zero-based index in the signed relic definition's original effect list.",
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "feature_key",
+                  "operators",
+                  "relic_index",
+                  "feature_index"
+                ]
+              }
+            },
+            "box_layout": {
+              "type": "object",
+              "properties": {
+                "stage_id": {
+                  "type": "string"
+                },
+                "boxes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "source_level_id": {
+                        "type": "string"
+                      },
+                      "source_field": {
+                        "enum": [
+                          "predefines",
+                          "hardPredefines"
+                        ]
+                      },
+                      "source_alias": {
+                        "type": "string"
+                      },
+                      "branch_id": {
+                        "type": "string"
+                      },
+                      "row": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "col": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "source_level_id",
+                      "source_field",
+                      "source_alias",
+                      "branch_id",
+                      "row",
+                      "col"
+                    ]
+                  }
+                },
+                "replace_types": {
+                  "description": "Original token types replaced by the requested layout, including types left unplaced.",
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "stage_id",
+                "boxes"
+              ]
+            },
+            "initial_cost": {
+              "description": "Base deployment points in the original level options before battle effects",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "special_enemies": {
+              "type": "object",
+              "properties": {
+                "stage_id": {
+                  "type": "string"
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "stage_id",
+                "events"
+              ]
+            }
+          },
+          "required": [
+            "emergency_operators",
+            "char_buffs"
+          ],
+          "additionalProperties": false
+        },
+        "generated_effects": {
+          "$ref": "background-effects.schema.json"
+        },
+        "topic_entry": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "enemy_hp_ratios": {
+              "description": "Remaining HP ratios keyed by the original enemy Entity.id.",
+              "type": "array",
+              "maxItems": 2048,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "ratio"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "rune-packages.schema.json#/$defs/key"
+                  },
+                  "ratio": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              }
+            },
+            "temporary_operators": {
+              "description": "Ordered battle-only operators with their resolved original player instance IDs.",
+              "type": "array",
+              "items": {
+                "$ref": "#/properties/operators/items",
+                "required": [
+                  "player_instance_id",
+                  "skill_id"
+                ],
+                "properties": {
+                  "player_instance_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "skill_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "outer_buffs": {
+              "description": "Ordered original effects. Blackboard rows retain their order and repeated keys. For each requested type, original lookups use the first matching key without regard to case.",
+              "$ref": "background-effects.schema.json#/properties/outer_buffs"
+            },
+            "scrap_inventory": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "value": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "count",
+                "limit",
+                "value"
+              ]
+            },
+            "wind_direction": {
+              "enum": [
+                "UP",
+                "RIGHT",
+                "DOWN",
+                "LEFT"
+              ]
+            }
+          }
+        },
+        "mode": {
+          "const": 2
+        },
+        "exploration": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "seed",
+        "hp",
+        "max_hp",
+        "shield",
+        "gold",
+        "remain_population",
+        "relics",
+        "squad",
+        "topic_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "material_version",
+    "source_manifest_sha256",
+    "catalog_sha256",
+    "config_sha256",
+    "stage",
+    "operators",
+    "roguelike"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {}
+}

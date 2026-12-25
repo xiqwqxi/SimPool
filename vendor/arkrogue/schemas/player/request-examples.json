@@ -1,0 +1,119 @@
+[
+  {
+    "command": "status",
+    "wire": "status\n",
+    "valid": true
+  },
+  {
+    "command": "start",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "record": "D:\\验收 目录\\prepared.json",
+    "wire": "start 1 2 D:\\验收 目录\\prepared.json\n"
+  },
+  {
+    "command": "end",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "wire": "end 1 2\n"
+  },
+  {
+    "command": "restart",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "wire": "restart 1 2\n"
+  },
+  {
+    "command": "quit",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "wire": "quit 1 2\n"
+  },
+  {
+    "command": "resources",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "record": "D:\\验收 目录\\prepared.json",
+    "wire": "resources 1 2 D:\\验收 目录\\prepared.json\n"
+  },
+  {
+    "valid": true,
+    "command": "quit",
+    "session": 0,
+    "sequence": 1,
+    "wire": "quit 0 1\n"
+  },
+  {
+    "valid": false,
+    "command": "resources",
+    "session": 1,
+    "sequence": 1,
+    "wire": "resources 1 1\n"
+  },
+  {
+    "valid": false,
+    "wire": "status"
+  },
+  {
+    "valid": false,
+    "wire": "end 1 x\n"
+  },
+  {
+    "valid": true,
+    "command": "start",
+    "session": 0,
+    "sequence": 1,
+    "record": "D:\\prepared.json",
+    "wire": "start 0 1 D:\\prepared.json\n"
+  },
+  {
+    "command": "confirm_failure",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "wire": "confirm_failure 1 2\n"
+  },
+  {
+    "command": "confirm_failure",
+    "session": 1,
+    "sequence": 2,
+    "record": "D:/record.json",
+    "valid": false,
+    "wire": "confirm_failure 1 2 D:/record.json\n"
+  },
+  {
+    "command": "save_record",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "wire": "save_record 1 2\n"
+  },
+  {
+    "command": "save_record",
+    "session": 1,
+    "sequence": 2,
+    "record": "D:/record.json",
+    "valid": false,
+    "wire": "save_record 1 2 D:/record.json\n"
+  },
+  {
+    "command": "discard_record",
+    "session": 1,
+    "sequence": 2,
+    "valid": true,
+    "wire": "discard_record 1 2\n"
+  },
+  {
+    "command": "discard_record",
+    "session": 1,
+    "sequence": 2,
+    "record": "D:/record.json",
+    "valid": false,
+    "wire": "discard_record 1 2 D:/record.json\n"
+  }
+]

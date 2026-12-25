@@ -1,0 +1,15 @@
+{
+  "wheels": {
+    "annotated_types-0.8.0-py3-none-any.whl": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+    "filelock-3.32.7-py3-none-any.whl": "65ff0d0190ea42038b32bda4b77834fb05be2cad4c5b9b01aa4dfb3614536e52",
+    "pydantic-2.14.4-py3-none-any.whl": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc",
+    "pydantic_core-2.50.5-cp312-cp312-win_amd64.whl": "baa107902f8e38011a5f79836d905eb6bfaac1d4b0bd09fc86509b711d0b09c8",
+    "tpk_ar-0.2.4-py3-none-any.whl": "bbc588391f431057d81e3ca0611402952a28af658178224ac2dfd3bc7ee64d7b",
+    "typing_extensions-4.16.0-py3-none-any.whl": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+    "typing_inspection-0.4.5-py3-none-any.whl": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
+  },
+  "native": {
+    "player/ArkRoguePlayer.exe": "c8b2a1c8619d6de590ba18bd621cfa2eb4b0e00603f6f8eebc32ce0b24334427",
+    "lz4ak-native/lz4ak_native.dll": "89e950579f2ddb1686d26d1fc559b02338884bcadbeae6694e5093bd23e1075f"
+  }
+}

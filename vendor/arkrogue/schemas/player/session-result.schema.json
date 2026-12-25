@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-session-result-v1"
+    },
+    "session": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "started_utc": {
+      "type": "string"
+    },
+    "ended_utc": {
+      "type": "string"
+    },
+    "session_elapsed_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "outcome": {
+      "enum": [
+        "win",
+        "lose",
+        "user_ended"
+      ]
+    },
+    "presentation_complete": {
+      "type": "boolean"
+    },
+    "snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "scout": {
+      "type": "object",
+      "properties": {
+        "at": { "type": ["integer", "null"], "minimum": 0 },
+        "applied": { "type": "boolean" },
+        "engine_stop": { "enum": ["finished", "lost", "interrupted"] },
+        "certification_eligible": { "const": false }
+      },
+      "required": ["at", "applied", "engine_stop", "certification_eligible"],
+      "if": { "properties": { "at": { "type": "null" } } },
+      "then": { "properties": { "applied": { "const": false } } },
+      "additionalProperties": false
+    },
+    "standard": {
+      "type": "object",
+      "properties": {
+        "mode": { "const": "DEFAULT" },
+        "game_tag": { "const": "default" },
+        "deterministic": { "type": "boolean" },
+        "skipped_story_actions": { "type": "integer", "minimum": 0 },
+        "stage_id": { "type": "string" },
+        "level_id": { "type": "string" },
+        "difficulty": { "enum": [1, 2] },
+        "diff_group": { "enum": [0, 1, 2, 4, 7] },
+        "final_difficulty": { "enum": [1, 2, 4] },
+        "max_life": { "type": "integer" },
+        "initial_cost": { "type": "integer" },
+        "character_limit": { "type": "integer" }
+      },
+      "required": ["mode", "game_tag", "deterministic", "skipped_story_actions",
+        "stage_id", "level_id", "difficulty", "diff_group",
+        "final_difficulty", "max_life", "initial_cost", "character_limit"]
+    },
+    "input": {
+      "$ref": "battle-input.schema.json"
+    }
+  },
+  "required": [
+    "schema",
+    "session",
+    "pid",
+    "started_utc",
+    "ended_utc",
+    "session_elapsed_ms",
+    "outcome",
+    "presentation_complete",
+    "snapshot_sha256",
+    "input"
+  ],
+  "if": { "required": ["scout"] },
+  "then": { "properties": { "outcome": { "const": "user_ended" } } },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

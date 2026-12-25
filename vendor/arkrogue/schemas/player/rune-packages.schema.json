@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "maxItems": 2048,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "points", "mutexGroupKey", "description", "runes"],
+    "properties": {
+      "id": {"$ref": "#/$defs/nullableText"},
+      "points": {"$ref": "#/$defs/float32"},
+      "mutexGroupKey": {"$ref": "#/$defs/nullableText"},
+      "description": {"$ref": "#/$defs/nullableText"},
+      "runes": {
+        "type": "array",
+        "maxItems": 2048,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "blackboard"],
+          "properties": {
+            "key": {"$ref": "#/$defs/key"},
+            "selector": {"$ref": "#/$defs/selector"},
+            "blackboard": {"$ref": "#/$defs/blackboard"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "blackboard": {
+      "type": "array",
+      "maxItems": 2048,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "value", "valueStr"],
+        "properties": {
+          "key": {"$ref": "#/$defs/key"},
+          "value": {"$ref": "#/$defs/float32"},
+          "valueStr": {"$ref": "#/$defs/nullableText"}
+        }
+      }
+    },
+    "key": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\\u0000]*$"},
+    "text": {"type": "string", "maxLength": 4096, "pattern": "^[^\\u0000]*$"},
+    "nullableText": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/text"}]},
+    "float32": {"type": "number", "minimum": -3.4028234663852886e38, "maximum": 3.4028234663852886e38},
+    "int32": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+    "byte": {"type": "integer", "minimum": 0, "maximum": 255},
+    "filter": {
+      "type": ["array", "null"],
+      "maxItems": 2048,
+      "items": {"$ref": "#/$defs/text"}
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "professionMask": {"$ref": "#/$defs/int32"},
+        "buildableMask": {"$ref": "#/$defs/int32"},
+        "playerSideMask": {"$ref": "#/$defs/byte"},
+        "mapLayerMask": {"$ref": "#/$defs/byte"},
+        "sideType": {"$ref": "#/$defs/int32"},
+        "charIdFilter": {"$ref": "#/$defs/filter"},
+        "charIdExcludeFilter": {"$ref": "#/$defs/filter"},
+        "enemyIdFilter": {"$ref": "#/$defs/filter"},
+        "enemyIdExcludeFilter": {"$ref": "#/$defs/filter"},
+        "enemyLevelTypeFilter": {"$ref": "#/$defs/filter"},
+        "enemyActionHiddenGroupFilter": {"$ref": "#/$defs/filter"},
+        "skillIdFilter": {"$ref": "#/$defs/filter"},
+        "tileKeyFilter": {"$ref": "#/$defs/filter"},
+        "groupTagFilter": {"$ref": "#/$defs/filter"},
+        "filterTagFilter": {"$ref": "#/$defs/filter"},
+        "filterTagExcludeFilter": {"$ref": "#/$defs/filter"},
+        "subProfessionExcludeFilter": {"$ref": "#/$defs/filter"},
+        "mapTagFilter": {"$ref": "#/$defs/filter"},
+        "heightTypeMask": {"$ref": "#/$defs/int32"}
+      }
+    }
+  }
+}

@@ -1,0 +1,95 @@
+# SimPool 批量调用
+
+从项目根目录运行以下命令。先按 [README](../README.md) 准备本地游戏和对应数量的槽位。计划与输出路径相对于项目根目录，任务目录须为新目录。
+
+## 用同一条轴筛选多个种子
+
+```powershell
+# 只预览两个候选，不启动 Player。也可用系统 Python 直接运行此行的脚本
+.\sim.cmd python examples/batch.py --dry-run --count 2
+
+# 从示例原种子起跑 8 局，使用两个已准备好的槽位，最多独立复核一组胜局
+.\sim.cmd python examples/batch.py --workers 2 --out runs/example --count 8 --confirm --confirm-limit 1
+```
+
+[batch.py](../examples/batch.py) 默认读取 [1-7.json](../examples/1-7.json)。可用 `--plan path/to/plan.json` 换轴，`--project-root .` 指定根目录。默认一实例、八局、只留摘要。每次只改种子，递增至上限后从 0 继续。
+
+- 预览输出每行一个 UTF-8 JSON 对象，可作为 `start --input` 的 JSONL 输入。
+- 实跑输出按提交顺序排列的 `type=case` 行，末行为 `type=summary`。用 `id` 关联结果，用零起始的 `index` 还原输入顺序。失败时部分字段可能缺失。
+- 脚本退出码 `0` 表示任务完成，仍要读状态判断胜负。`1` 表示有未完成、无效、运行错误、策略错误或复核异常的任务。`2` 表示参数、安装或执行异常。`130` 表示运行中收到 Ctrl+C 并已请求停单。
+
+## 自定义输入
+
+`start` 接收一个或多个 JSON 计划文件，也接收 `--input` 指定的 JSONL。每行可以直接写计划，或用带 ID 的对象指定单局选项。以下代码将现有计划包装成一行合法输入。
+
+```python
+import json
+from pathlib import Path
+
+plan = json.loads(Path("examples/1-7.json").read_bytes())
+row = {"id": "trial-a", "plan": plan, "horizon": 11000, "observe": [120, 360],
+       "stop_when": [{"on": "enemy_exit"}]}
+with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
+    print(json.dumps(row, ensure_ascii=False), file=f)
+```
+
+| 字段 | 约定 |
+| --- | --- |
+| `id` | 同一批内唯一的非空字符串，最多 256 字符。省略时使用零起始序号的字符串 |
+| `plan.stage` | 关卡 ID。可用下方 `stages` 命令将显示编号解析为 ID |
+| `plan.seed` | 整数 0 到 2147483646。固定种子只用于复现，不能证明自然出现概率 |
+| `plan.runes` | 普通关卡使用 `[]`。特殊关卡及赛季挑战需要对应的本地数据 |
+| `plan.operators` | 非空编队。参照示例填写 `id`、`phase`、`level`、`potential`、`trust`、`skill_index`、`skill_level`、`mastery` 和 `module`。技能序号从 1 开始，未装备模组填 `null` |
+| `plan.actions` | 按非负整数帧 `at` 严格递增。每项含 `target` 和 `kind`。部署 `deploy` 还需 `row`、`col`、`dir`，朝向 0/1/2/3 依次为上/右/下/左。技能 `skill` 可指定技能 ID 字段 `skill`。撤退用 `retreat` |
+| `plan.checkpoints` / `observe` | 额外采样帧，二者合并去重，不超过 `horizon` |
+| `horizon` / `stop_when` | 默认上限 11000 帧。可在首次敌人离场、指定单位离场或帧条件命中时提前结束。例中的 `enemy_exit` 不要求实际扣耐久 |
+
+```powershell
+.\sim.cmd python -m akmw --project-root . arkrogue stages 1-7
+.\sim.cmd start --input candidates.jsonl --out runs/search --workers 2 --stream
+.\sim.cmd status runs/search
+.\sim.cmd stats runs/search
+.\sim.cmd results runs/search --status won --output runs/wins.jsonl
+.\sim.cmd verify runs/search
+```
+
+`.\sim.cmd start` 等价于 `python -m akmw --project-root . sim start`。CLI 默认输出 JSON，`--stream` 逐行输出完整回执和最终摘要，**没有**示例脚本的 `type` 包装。结果文件须为新文件。不要将 stdout 中的普通日志混入 JSONL。
+
+## 读结果、停止和恢复
+
+- 摘要看 `phase`、`finished`、`total`、`counts`。单局看 `status`、末帧 `frame`、剩余耐久 `life`、剩余敌人 `remaining` 和动作数 `submitted`、`witnessed`。
+- `won`、`lost` 是自然结算。`stopped`、`horizon`、`missed_opening`、`rejected`、`pruned`、`invalid`、`policy_error`、`error` 要分别处理，不应计入战败。
+- 默认 `--record summary` 存回执和摘要，适合筛选。需要逐帧复查或 `sim window` 时，建任务时加 `--record full`。事后无法补录已丢弃的帧。保留完整任务目录，核验用 `verify`。
+- 另开终端执行 `.\sim.cmd stop runs/search`，在跑的局会先收尾。恢复用 `.\sim.cmd resume runs/search --workers 2 --stream` 或 `.\sim.cmd python examples/batch.py --resume --out runs/search --workers 2`。复用原版 Player、资源、驱动、推进参数和策略。恢复时流式输出只含新增回执，完整结果用 `results` 读取。需要自动复核时再次传 `--confirm`。
+
+## 确认胜局
+
+`won` 仅为筛选候选，`certification_eligible` 为 `false`。使用 `--confirm` 自动交给普通 Player 独立复跑，或在任务完成后执行以下命令。
+
+```powershell
+.\sim.cmd confirm runs/search --confirm-limit 1
+.\sim.cmd confirm runs/search --audit-only
+```
+
+查看任务目录内 `confirmation/index.json`。复核按可回放计划去重，`confirmed` 表示独立复现且通过完整性与无损检查。查看 `groups`、`excluded` 和 `counts` 了解差异或排除原因。`pending` 可用 `confirm` 继续，`--audit-only` 只核验已有证据。固定轴复核也不代表已验证自然种子。
+
+原生 CLI 对 `start`、`resume`、`confirm` 在有 `error` 或复核状态超出 `confirmed`、`pending` 时返回 1，参数或配置等错误通常返回 2。返回 0 仍须检查 `finished == total`、每局状态和复核结果，包括被排除的候选。
+
+## Python 接口
+
+```python
+from akmw.sim import SimPool, ScreenJob, confirm_wins
+
+with SimPool(".", workers=2) as pool:
+    job = pool.submit([row], out="runs/python", retries=1)
+    for result in job.results():
+        print(result["id"], result["status"])
+    summary = job.wait()
+
+archive = ScreenJob.open(".", "runs/python")
+print(archive.verify())
+if summary["counts"].get("won"):
+    print(confirm_wins(".", "runs/python", limit=1))
+```
+
+上段沿用前面构造的 `row`。多批连续搜索可用 `keep_alive=True`，同一池内每批 `wait()` 完成后再提交下一批。动态控制可给 `submit` 传 `policy(case_id, state)`、稳定的 `policy_id` 及 `decide_at=[...]`，决策帧不能与已有动作重合。回调返回当前帧动作、`{"stop": "reason"}` 或 `None`。恢复时传入原回调和相同的 ID。

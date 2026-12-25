@@ -1,0 +1,5 @@
+# 文本统一保存为 LF；Windows 批处理文件使用 CRLF。
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+src/arkrogue/player/native/licenses/minhook.txt text eol=lf

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "arkrogue-diagnostic-v1"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "code": {
+      "type": "string"
+    },
+    "phase": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "recovery": {
+      "type": "string"
+    },
+    "impact": {
+      "type": "string"
+    },
+    "recovery_scope": {
+      "type": ["string", "null"]
+    },
+    "error_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request_id": {
+      "type": [
+        "integer",
+        "string",
+        "null"
+      ]
+    },
+    "session": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "context": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "domain",
+    "code",
+    "phase",
+    "message",
+    "recovery",
+    "error_id",
+    "path",
+    "request_id",
+    "session",
+    "context"
+  ]
+}

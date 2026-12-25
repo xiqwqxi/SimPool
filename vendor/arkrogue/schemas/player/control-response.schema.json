@@ -1,0 +1,168 @@
+{
+  "type": "object",
+  "properties": {
+    "result": {
+      "enum": [
+        "ok",
+        "accepted",
+        "invalid_request",
+        "stale_session",
+        "invalid_sequence",
+        "invalid_command",
+        "configuration_rejected",
+        "invalid_state"
+      ]
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "session": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "state": {
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    "phase": {
+      "type": "string"
+    },
+    "presentation_complete": {
+      "type": "boolean"
+    },
+    "failure_confirmation_ready": {
+      "type": "boolean"
+    },
+    "next_sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stage_id": {
+      "type": "string"
+    },
+    "snapshot_sha256": {
+      "type": "string"
+    },
+    "last_record_session": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_record": {
+      "type": "string"
+    },
+    "request_error": {
+      "type": "string"
+    },
+    "protocol_version": {
+      "const": 1
+    },
+    "state_name": {
+      "enum": [
+        "Idle",
+        "PreparingServices",
+        "PreparingInput",
+        "LoadingBattleScene",
+        "CreatingBattle",
+        "Ready",
+        "Running",
+        "Finished",
+        "Cleaning",
+        "EnvironmentReady",
+        "Failed"
+      ]
+    },
+    "record_decision": {
+      "enum": [
+        "unavailable",
+        "playing",
+        "pending",
+        "saved",
+        "discarded"
+      ]
+    },
+    "record_error": {
+      "type": "string"
+    },
+    "operation_record": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "result",
+    "pid",
+    "session",
+    "state",
+    "phase",
+    "presentation_complete",
+    "failure_confirmation_ready",
+    "next_sequence",
+    "stage_id",
+    "snapshot_sha256",
+    "last_record_session",
+    "last_record",
+    "request_error",
+    "protocol_version",
+    "state_name",
+    "record_decision",
+    "record_error",
+    "operation_record"
+  ],
+  "if": {
+    "properties": {
+      "failure_confirmation_ready": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "state_name": {
+        "const": "Finished"
+      },
+      "presentation_complete": {
+        "const": false
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "await_result_confirmation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state_name": {
+            "const": "Finished"
+          },
+          "presentation_complete": {
+            "const": true
+          },
+          "record_decision": {
+            "enum": [
+              "unavailable",
+              "saved",
+              "discarded"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

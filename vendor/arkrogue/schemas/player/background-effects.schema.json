@@ -1,0 +1,184 @@
+{
+  "type": "object",
+  "$defs": {
+    "float32": {
+      "type": "number",
+      "minimum": -3.4028234663852886e+38,
+      "maximum": 3.4028234663852886e+38
+    }
+  },
+  "properties": {
+    "schema": {
+      "const": "arkrogue-background-effects-v1"
+    },
+    "rule_set": {
+      "type": "string",
+      "description": "背景重建规则或原版入场来源标识。",
+      "minLength": 1
+    },
+    "outer_buffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "blackboard": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/$defs/float32"
+                },
+                "valueStr": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ]
+            }
+          },
+          "enemy_db_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "blackboard"
+        ]
+      }
+    },
+    "runes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "blackboard": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/$defs/float32"
+                },
+                "valueStr": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ]
+            }
+          },
+          "enemy_db_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "blackboard"
+        ]
+      }
+    },
+    "provenance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      }
+    },
+    "source_mode": {
+      "enum": [
+        "reconstructed",
+        "original_entry"
+      ],
+      "default": "reconstructed"
+    }
+  },
+  "required": [
+    "schema",
+    "rule_set",
+    "outer_buffs",
+    "runes"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source_mode": {
+            "const": "original_entry"
+          }
+        },
+        "required": [
+          "source_mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "runes": {
+            "maxItems": 0
+          },
+          "provenance": {
+            "minItems": 1,
+            "items": {
+              "required": [
+                "origin",
+                "source_revision",
+                "stage_id",
+                "game_start",
+                "zone_index",
+                "node_id",
+                "pending_index"
+              ],
+              "properties": {
+                "origin": {
+                  "enum": [
+                    "original_battle_input",
+                    "original_pending_battle"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "provenance"
+        ]
+      }
+    }
+  ]
+}

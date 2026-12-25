@@ -1,0 +1,46 @@
+{
+  "schema": "arkrogue-spec-v1",
+  "topic_id": "rogue_6",
+  "stage": "ro6_n_1_2",
+  "defaults": {
+    "elite": "max",
+    "level": "max",
+    "skill_level": 7,
+    "mastery": 3,
+    "module": "max",
+    "trust": 200,
+    "potential": 6
+  },
+  "operators": [
+    {
+      "id": "维什戴尔",
+      "skill": 3
+    },
+    {
+      "id": "char_124_kroos",
+      "skill": 1,
+      "module": 0
+    }
+  ],
+  "squad": "rogue_6_band_1",
+  "relics": [
+    "rogue_6_relic_legacy_1"
+  ],
+  "entry": {
+    "hp": 10,
+    "max_hp": 10,
+    "shield": 0
+  },
+  "seed": 12345,
+  "topic": {
+    "exploration": {
+      "grade": 15,
+      "floor": 5,
+      "region_kind": "normal",
+      "normal_zone_visits": 3,
+      "main_weather_id": "rogue_6_weather_2_c",
+      "in_weather": true
+    },
+    "wind_direction": "RIGHT"
+  }
+}

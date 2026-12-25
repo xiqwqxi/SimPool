@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ArkRoguePlayer BattleDevChannel v1",
+  "$comment": "Every response requires ok. Every request forbids it. Dispatch before scanning command alternatives.",
+  "if": {"type": "object", "required": ["ok"]},
+  "then": {"$ref": "#/$defs/response"},
+  "else": {"$ref": "#/$defs/request"},
+  "$defs": {
+    "request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "state"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "map"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "diagnostics"
+            },
+            "after": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "pause"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "resume"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "speed"
+            },
+            "level": {
+              "enum": [
+                "standard",
+                "fast"
+              ]
+            }
+          },
+          "required": [
+            "cmd",
+            "level"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "step"
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18000
+            },
+            "await_ms": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 180000
+            },
+            "until_exit": {
+              "type": "integer",
+              "const": 1
+            },
+            "until_left": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0.03,
+              "maximum": 600
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "frames"
+              ]
+            },
+            {
+              "required": [
+                "seconds"
+              ],
+              "not": {
+                "anyOf": [
+                  {"required": ["await_ms"]},
+                  {"required": ["until_exit"]},
+                  {"required": ["until_left"]}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "deploy"
+            },
+            "card_uid": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            },
+            "char_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "row": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "col": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "direction": {
+              "enum": [
+                "up",
+                "right",
+                "down",
+                "left"
+              ]
+            }
+          },
+          "required": [
+            "cmd",
+            "row",
+            "col",
+            "direction"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "card_uid"
+              ]
+            },
+            {
+              "required": [
+                "char_id"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "skill"
+            },
+            "unit_uid": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            },
+            "char_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "extra": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "unit_uid"
+              ]
+            },
+            {
+              "required": [
+                "char_id"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "withdraw"
+            },
+            "unit_uid": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            },
+            "char_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "unit_uid"
+              ]
+            },
+            {
+              "required": [
+                "char_id"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "lab_save"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "lab_restore"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "const": "lab_release"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "arkrogue-dev-v1"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "cmd": {
+          "type": "string"
+        },
+        "screen_hit": {
+          "enum": [
+            "enemy_exit",
+            "unit_left"
+          ]
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "ok",
+        "pid",
+        "cmd"
+      ],
+      "if": {
+        "properties": {
+          "ok": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "else": {
+        "properties": {
+          "cmd": {
+            "enum": [
+              "state",
+              "map",
+              "diagnostics",
+              "pause",
+              "resume",
+              "speed",
+              "step",
+              "deploy",
+              "skill",
+              "withdraw",
+              "lab_save",
+              "lab_restore",
+              "lab_release"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

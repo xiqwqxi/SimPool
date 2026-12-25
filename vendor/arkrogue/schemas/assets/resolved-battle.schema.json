@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "arkrogue-resolved-battle-v1"
+    },
+    "rules_version": {
+      "type": "string"
+    },
+    "resolution_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "battle_input": {
+      "$ref": "../player/battle-input.schema.json"
+    },
+    "resource_plan": {
+      "$ref": "../assets/plan.schema.json"
+    },
+    "provenance": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema",
+    "rules_version",
+    "resolution_id",
+    "battle_input",
+    "resource_plan",
+    "provenance",
+    "summary"
+  ]
+}

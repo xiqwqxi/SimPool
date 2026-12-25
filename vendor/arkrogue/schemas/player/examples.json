@@ -1,0 +1,437 @@
+{
+  "battle-input": {
+    "schema": "arkrogue-battle-input-v1",
+    "material_version": "26-11-27-15-08-30-14016618",
+    "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "catalog_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stage": {
+      "id": "example",
+      "name": "示例",
+      "code": "example",
+      "level_id": "example",
+      "difficulty": 0,
+      "node_type": 1
+    },
+    "operators": [
+      {
+        "id": "example",
+        "base_id": "example",
+        "template_id": null,
+        "skin_id": "example",
+        "phase": 0,
+        "level": 1,
+        "potential_rank": 0,
+        "favor_battle_phase": 0,
+        "skill_index": -1,
+        "skill_level": 1,
+        "module": null
+      }
+    ],
+    "roguelike": {
+      "seed": 1,
+      "hp": 1,
+      "max_hp": 1,
+      "shield": 0,
+      "gold": 0,
+      "remain_population": 1,
+      "relics": [
+        {
+          "id": "rogue_6_relic_legacy_136",
+          "layer": 3,
+          "features": [
+            {
+              "key": "layer_char_random_target_attribute",
+              "blackboard": [
+                {
+                  "key": "cnt",
+                  "value": 1.0,
+                  "valueStr": null
+                },
+                {
+                  "key": "selector.profession",
+                  "value": 0.0,
+                  "valueStr": "warrior|sniper|tank|medic|support|caster|special|pioneer"
+                },
+                {
+                  "key": "multiplier@atk",
+                  "value": 0.05000000074505806,
+                  "valueStr": null
+                },
+                {
+                  "key": "multiplier@def",
+                  "value": 0.05000000074505806,
+                  "valueStr": null
+                },
+                {
+                  "key": "multiplier@max_hp",
+                  "value": 0.05000000074505806,
+                  "valueStr": null
+                },
+                {
+                  "key": "effect",
+                  "value": 0.0,
+                  "valueStr": "rogue_4_relic_fight_4"
+                }
+              ]
+            },
+            {
+              "key": "layer_after_perfect_battle",
+              "blackboard": [
+                {
+                  "key": "max",
+                  "value": 10.0,
+                  "valueStr": null
+                },
+                {
+                  "key": "init",
+                  "value": 1.0,
+                  "valueStr": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "rogue_6_relic_legacy_136",
+          "layer": 3,
+          "features": [
+            {
+              "key": "layer_char_random_target_attribute",
+              "blackboard": [
+                {
+                  "key": "cnt",
+                  "value": 1.0,
+                  "valueStr": null
+                },
+                {
+                  "key": "selector.profession",
+                  "value": 0.0,
+                  "valueStr": "warrior|sniper|tank|medic|support|caster|special|pioneer"
+                },
+                {
+                  "key": "multiplier@atk",
+                  "value": 0.05000000074505806,
+                  "valueStr": null
+                },
+                {
+                  "key": "multiplier@def",
+                  "value": 0.05000000074505806,
+                  "valueStr": null
+                },
+                {
+                  "key": "multiplier@max_hp",
+                  "value": 0.05000000074505806,
+                  "valueStr": null
+                },
+                {
+                  "key": "effect",
+                  "value": 0.0,
+                  "valueStr": "rogue_4_relic_fight_4"
+                }
+              ]
+            },
+            {
+              "key": "layer_after_perfect_battle",
+              "blackboard": [
+                {
+                  "key": "max",
+                  "value": 10.0,
+                  "valueStr": null
+                },
+                {
+                  "key": "init",
+                  "value": 1.0,
+                  "valueStr": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "squad": null,
+      "entry": {
+        "char_buffs": [],
+        "emergency_operators": [],
+        "random_targets": [
+          {
+            "relic_id": "rogue_6_relic_legacy_136",
+            "relic_index": 0,
+            "feature_index": 0,
+            "feature_key": "layer_char_random_target_attribute",
+            "operators": [
+              "example"
+            ]
+          },
+          {
+            "relic_id": "rogue_6_relic_legacy_136",
+            "relic_index": 1,
+            "feature_index": 0,
+            "feature_key": "layer_char_random_target_attribute",
+            "operators": [
+              "example"
+            ]
+          }
+        ]
+      },
+      "topic_id": "rogue_6",
+      "topic_entry": {
+        "scrap_inventory": {
+          "count": 0,
+          "limit": 0,
+          "value": 0
+        }
+      }
+    }
+  },
+  "background-effects": {
+    "schema": "arkrogue-background-effects-v1",
+    "rule_set": "original-rl06-entry-2026-11-03-v1",
+    "outer_buffs": [
+      {
+        "key": "enemy_attribute_mul",
+        "blackboard": [
+          {
+            "key": "atk",
+            "value": 1.05,
+            "valueStr": null
+          }
+        ]
+      }
+    ],
+    "runes": [],
+    "provenance": [
+      {
+        "origin": "original_battle_input",
+        "source": "contract-example-only",
+        "source_revision": "0000000000000000000000000000000000000000000000000000000000000000",
+        "stage_id": "ro6_n_4_1",
+        "game_start": 1234,
+        "zone_index": 1004,
+        "node_id": "42",
+        "pending_index": "e_example"
+      }
+    ],
+    "source_mode": "original_entry"
+  },
+  "pending-background-effects": {
+    "schema": "arkrogue-background-effects-v1",
+    "rule_set": "original-rl06-pending-entry-2026-11-11-v1",
+    "outer_buffs": [],
+    "runes": [],
+    "provenance": [
+      {
+        "origin": "original_pending_battle",
+        "source": "player.pending[0].content.battle.unKeepBuff",
+        "source_revision": "0000000000000000000000000000000000000000000000000000000000000000",
+        "stage_id": "ro6_n_4_1",
+        "game_start": 1234,
+        "zone_index": 1004,
+        "node_id": "42",
+        "pending_index": "e_example"
+      }
+    ],
+    "source_mode": "original_entry"
+  },
+  "prepared-resources": {
+    "schema": "arkrogue-prepared-resources-v1",
+    "material_version": "26-11-27-15-08-30-14016618",
+    "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "catalog_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "files": [
+      {
+        "path": "Arknights_Data/example",
+        "bytes": 1,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "storage": "resource"
+      }
+    ],
+    "initial_snapshots": [
+      "0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "selected_paths": [
+      "Arknights_Data/example"
+    ],
+    "store_id": "1111111111111111111111111111111111111111111111111111111111111111",
+    "state_root": "C:/ArkRoguePlayer/data",
+    "resource_root": "C:/ArkRoguePlayer/data/cache/player-resources/material/conversion/Arknights_Data",
+    "runtime_profile": {
+      "profile_id": "pc-v29-2026-11-22",
+      "binary_pe_sha256": "83fde14b0d745a75e043a9e9ed2cf85b1a943cd61ca41ff033b8a57d509bb8b3",
+      "metadata_sha256": "b441c2bcee7b8fd309894239156ebff019d36cf76180901f45a8a231e99b0084"
+    }
+  },
+  "resource-delta": {
+    "schema": "arkrogue-resource-delta-v1",
+    "material_version": "26-11-27-15-08-30-14016618",
+    "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "catalog_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "files": [
+      {
+        "path": "Arknights_Data/example",
+        "bytes": 1,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "storage": "resource"
+      }
+    ],
+    "store_id": "1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "prepared-battle": {
+    "schema": "arkrogue-prepared-battle-v1",
+    "material_version": "26-11-27-15-08-30-14016618",
+    "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "catalog_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "snapshot": "example.json",
+    "snapshot_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "ready": true,
+    "status": "ready",
+    "selected_paths": [
+      "Arknights_Data/example"
+    ],
+    "selected_paths_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prepared_resources": "example",
+    "plan": "example",
+    "store_id": "1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "session-result": {
+    "schema": "arkrogue-session-result-v1",
+    "session": 1,
+    "pid": 1,
+    "started_utc": "2026-11-03T00:00:00Z",
+    "ended_utc": "2026-11-03T00:00:01Z",
+    "session_elapsed_ms": 1000,
+    "outcome": "user_ended",
+    "presentation_complete": false,
+    "snapshot_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "input": {
+      "schema": "arkrogue-battle-input-v1",
+      "material_version": "26-11-27-15-08-30-14016618",
+      "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "catalog_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "stage": {
+        "id": "example",
+        "name": "示例",
+        "code": "example",
+        "level_id": "example",
+        "difficulty": 0,
+        "node_type": 1
+      },
+      "operators": [
+        {
+          "id": "example",
+          "base_id": "example",
+          "template_id": null,
+          "skin_id": "example",
+          "phase": 0,
+          "level": 1,
+          "potential_rank": 0,
+          "favor_battle_phase": 0,
+          "skill_index": -1,
+          "skill_level": 1,
+          "module": null
+        }
+      ],
+      "roguelike": {
+        "seed": 1,
+        "hp": 1,
+        "max_hp": 1,
+        "shield": 0,
+        "gold": 0,
+        "remain_population": 1,
+        "relics": [],
+        "squad": null,
+        "topic_id": "rogue_6"
+      }
+    }
+  },
+  "control-response": {
+    "result": "ok",
+    "pid": 1,
+    "session": 1,
+    "state": 9,
+    "phase": "diagnostic-only",
+    "presentation_complete": false,
+    "failure_confirmation_ready": false,
+    "next_sequence": 1,
+    "stage_id": "example",
+    "snapshot_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "last_record_session": 0,
+    "last_record": "",
+    "request_error": "",
+    "protocol_version": 1,
+    "state_name": "EnvironmentReady",
+    "record_decision": "unavailable",
+    "record_error": "",
+    "operation_record": ""
+  },
+  "session-start": {
+    "schema": "arkrogue-session-start-v1",
+    "prepared": "D:/示例/prepared.json",
+    "run": {
+      "account_id": "status:example-account",
+      "start": 1794000000,
+      "theme": "rogue_6"
+    },
+    "use_record": true
+  },
+  "operation-record": {
+    "schema": "arkrogue-operation-record-v1",
+    "run": {
+      "account_id": "status:example-account",
+      "start": 1794000000,
+      "theme": "rogue_6"
+    },
+    "stage_id": "example",
+    "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "saved_utc": "2026-11-07T00:00:00Z",
+    "journal": {
+      "logs": [
+        {
+          "timestamp": 1.5,
+          "signiture": {
+            "uniqueId": 1,
+            "charId": "example"
+          },
+          "op": 0,
+          "direction": 0,
+          "pos": {
+            "row": 1,
+            "col": 1
+          },
+          "extraInfo": null
+        }
+      ],
+      "randomSeed": 1,
+      "metadata": {
+        "standardPlayTime": 30.0,
+        "gameResult": 1,
+        "remainingLifePoint": 3
+      }
+    }
+  },
+  "operation-record-duel": {
+    "schema": "arkrogue-operation-record-v1",
+    "run": {
+      "account_id": "status:example-account",
+      "start": 1794000000,
+      "theme": "rogue_6"
+    },
+    "stage_id": "ro6_duel_2",
+    "source_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "saved_utc": "2026-11-07T00:00:00Z",
+    "journal": {
+      "logs": [],
+      "randomSeed": 1,
+      "metadata": {
+        "standardPlayTime": 30.0,
+        "gameResult": 1,
+        "remainingLifePoint": 3
+      }
+    },
+    "duel_confirmation": {
+      "frame": 420
+    }
+  }
+}

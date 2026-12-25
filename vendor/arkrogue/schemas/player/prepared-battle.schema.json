@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "arkrogue-prepared-battle-v1"
+    },
+    "material_version": {
+      "type": "string"
+    },
+    "source_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "catalog_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "snapshot": {
+      "type": "string"
+    },
+    "snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ready": {
+      "const": true
+    },
+    "status": {
+      "const": "ready"
+    },
+    "selected_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "selected_paths_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "prepared_resources": {
+      "type": "string"
+    },
+    "plan": {
+      "type": "string"
+    },
+    "store_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema",
+    "material_version",
+    "source_manifest_sha256",
+    "catalog_sha256",
+    "snapshot",
+    "snapshot_sha256",
+    "config_sha256",
+    "ready",
+    "status",
+    "selected_paths",
+    "selected_paths_sha256",
+    "prepared_resources",
+    "plan",
+    "store_id"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

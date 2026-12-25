@@ -1,0 +1,22 @@
+{
+  "archspec-0.2.7-py3-none-any.whl": "b6d97c2d840d8538d3f63b70c7c45ace2d26b3d9591d7c93d5fb33e50b1bc592",
+  "astc_encoder_py-0.1.12-cp37-abi3-win_amd64.whl": "a45d375fc6b0ff2cd3d772aab3eef19a6b7f3e067306e11fab37820ea9576121",
+  "attrs-26.1.0-py3-none-any.whl": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+  "brotli-1.2.1-cp312-cp312-win_amd64.whl": "f5342b8256476554b4045db8b7bf4dc4044d0405485f220f0cd80764bc0d7faf",
+  "cffi-1.17.1-cp312-cp312-win_amd64.whl": "51392eae71afec0d0c8fb1a53b204dbb3bcabcb3c9b807eedf3e1e6ccf2de903",
+  "cryptography-43.0.0-cp39-abi3-win_amd64.whl": "0663585d02f76929792470451a5ba64424acc3cd5227b03921dab0e2f27b1709",
+  "dnspython-2.7.0-py3-none-any.whl": "b4c34b7d10b51bcc3a5071e7b8dee77939f1e878477eeecc965e9835f63c6c86",
+  "etcpak-0.9.15-cp37-abi3-win_amd64.whl": "669d902eeb774bc6d4df226183c09c3d03c9fc0f47b4c0c20030fc2b39eec2f2",
+  "fsspec-2026.9.0-py3-none-any.whl": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+  "jsonschema-4.23.0-py3-none-any.whl": "fbadb6f8b144a8f8cf9f0b89ba94501d143e50411a1278633f56a7acf7fd5566",
+  "jsonschema_specifications-2023.7.1-py3-none-any.whl": "05adf340b659828a004220a9613be00fa3f223f2b82002e273dee62fd50524b1",
+  "lz4-4.4.5-cp312-cp312-win_amd64.whl": "713a777de88a73425cf08eb11f742cd2c98628e79a8673d6a52e3c5f0c116f33",
+  "pillow-13.0.0-cp312-cp312-win_amd64.whl": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+  "pycparser-2.21-py2.py3-none-any.whl": "8ee45429555515e1f6b185e78100aea234072576aa43ab53aefcae078162fca9",
+  "pymongo-4.19.0-cp312-cp312-win_amd64.whl": "4fd6db124a081b627fb86e1f1d681a58f42c6ae2ec876c6e2015f1d516931ea9",
+  "referencing-0.30.2-py3-none-any.whl": "449b6669b6121a9e96a7f9e410b245d471e8d48964c67113ce9afe50c8dd7bdf",
+  "rpds_py-0.10.6-cp312-none-win_amd64.whl": "150eec465dbc9cbca943c8e557a21afdcf9bab8aaabf386c44b794c2f94143d2",
+  "texture2ddecoder-1.0.6-cp311-abi3-win_amd64.whl": "1bad8209d9dfbfc7daf13ea2e545236ea2bbc1e423b2992b6e7563909975a47b",
+  "tpk_ar-0.2.4-py3-none-any.whl": "a95feb5e3732ec7f67b5e0a99a1d715b2c281a927f78ec8fa9f9accc31f37524",
+  "unitypy-1.25.4-cp312-cp312-win_amd64.whl": "5e3f6fa44e23e7fc52a32f128d709a97901e0d10e3d87e0b602c5f5a58e3a4ef"
+}

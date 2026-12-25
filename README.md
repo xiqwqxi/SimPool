@@ -1,0 +1,75 @@
+# SimPool
+
+SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗。输入一份 JSON 操作轴，就可以看单局结果、并行筛选一批变体，或把候选胜局交给普通 Player 独立复跑。支持命令行、JSONL 和 Python。
+
+**[下载 Windows x64 便携包](https://github.com/xiqwqxi/SimPool/releases/latest/download/SimPool-win-x64.zip)** · [批量调用与结果字段](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
+
+## 第一次跑
+
+准备 Windows x64、[Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe) 和兼容的 Windows 游戏客户端（中国大陆版）。建议解压到本地 NTFS 短路径，例如 `D:\SimPool`。便携包包含 Python、驱动、原生组件及对应源码，无需另外安装 Python 或编译器。
+
+1. 解压外层 ZIP，保留目录里的 `runtime.zip`。在 `sim.cmd` 所在目录打开 PowerShell。
+2. 把下方目录换成游戏安装目录，确认其中有 `GameAssembly.dll` 和以 `_Data` 结尾的数据文件夹。可以关闭官方游戏，不用登录。
+3. 运行以下命令。首次准备要导入本地材料、建立索引并静音启动一次独立 Player，可能需要几分钟。
+
+```powershell
+.\sim.cmd setup --client "D:\Games\GameClient"
+.\sim.cmd doctor
+.\sim.cmd demo
+```
+
+`doctor` 的 `ok` 为 `true` 表示配置和文件检查通过。`demo` 会完整跑一局 [1-7 示例](examples/1-7.json)，返回 `job` 路径、`finished` 和 `counts`。在本次验收版本上，示例得到 `"counts": {"won": 1}`。拿到结果后可用 `.\sim.cmd stats <job路径>` 查看耗时。
+
+仓库和 ZIP 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。默认首次准备从 ArkRogue 的 GitHub Release 下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。离线机器可提前备好便携包和这个文件。
+
+```powershell
+.\sim.cmd setup --client "D:\Games\GameClient" --unity-runtime "D:\Downloads\unity.zip" --no-download
+```
+
+从 Git 克隆的源码首次运行会从本仓库对应版本下载便携包，仅提取并校验 `runtime.zip`。离线时可手动把同一版本的 `runtime.zip` 放在 `sim.cmd` 旁。`--no-download` 控制 Unity 准备阶段。无需改动游戏安装目录。
+
+## 写一条轴
+
+```powershell
+.\sim.cmd stages 7-18
+.\sim.cmd start examples/1-7.json --out runs/first --confirm
+.\sim.cmd results runs/first --output runs/first.jsonl
+.\sim.cmd verify runs/first
+```
+
+复制 `examples/1-7.json` 后再修改。普通关使用 `stages` 返回的 `id`，普通 7-18 对应 `main_07-16`。`operators` 描述角色和练度，`actions` 按战斗帧 `at` 发出 `deploy`、`skill`、`retreat`。部署要给出 `row`、`col` 和 `dir`。关卡改变时要重新选格和校准费用、技能时机。
+
+- `start` 默认输出摘要。每个新任务使用独立的 `--out`。`--record full` 额外保留帧记录，占用更多磁盘。
+- `won` 是筛选胜局。`--confirm` 在筛选结束后用普通 Player 复跑，复核结果在 `confirmation/index.json`。`confirmed` 表示离线独立复现。游戏版本、种子、批量步进和模式都可能影响结果，实机复现仍需验证。
+- 常用入口有 `.\sim.cmd start --help`、`.\sim.cmd sim --help` 和 `.\sim.cmd arkrogue --help`。相对路径以 `sim.cmd` 所在目录为准。
+
+## 并行、提前停止和恢复
+
+先关闭当前模拟任务，再增加槽位。`--workers` 是总数。每个槽位独立启动一个 Player，只有同时跑多局时才需要多个槽位。先试 2 个，再根据 `stats`、CPU 和内存占用调整。
+
+```powershell
+.\sim.cmd setup --client "D:\Games\GameClient" --workers 2 --workers-only
+.\sim.cmd python examples/batch.py --count 8 --workers 2 --out runs/sweep --confirm --confirm-limit 1
+.\sim.cmd stats runs/sweep
+```
+
+运行中可从另一个窗口执行 `.\sim.cmd stop runs/sweep`，等已领取的单局结束。之后用 `.\sim.cmd resume runs/sweep --workers 2 --confirm` 继续。单局提前停止、失败重试、批量输入和常驻 Python 调用见 [API 指南](docs/API.md)。
+
+## 适用范围与排查
+
+| 情况 | 处理方式 |
+| --- | --- |
+| 客户端版本不匹配 | 查看[兼容性配置](vendor/arkrogue/src/arkrogue/materials/compatibility.json)。新资源版本可能需要适配。保留旧任务，用新目录重新准备，避免混用槽位。 |
+| 找不到关卡 | 先执行 `stages 关卡编号 --include-unavailable`。静态筛选通过后还需要本地关卡资源、兼容角色和可执行的战斗规则。 |
+| 特殊关卡或赛季挑战 | 支持带词条的关卡。选择挑战节点需要相应赛季资料，`crisis_dir` 可在 `.akmw.local/arkrogue.json` 指向本地资料目录。普通关不需要这些资料。 |
+| 想从中途继续 | `resume` 恢复批任务。`save/restore` 通过重放前缀复建状态。`fork` 是同会话实验功能，使用独立对照核验，不保证任意帧快照。 |
+| Player 无法启动 | 核对 x64 运行库、静音验证、可写目录和版本。先用单槽 `demo`，查看本地 `worker.log`，避免反复重试。 |
+| 下载或 PowerShell 被拦截 | 检查来源、ZIP 摘要和本机执行策略。可使用已验证的本地包，按所在环境的规则运行。 |
+
+本地文件留在 `vendor/arkrogue/.local/`、`.akmw.local/` 和 `runs/`。不要公开这些目录或把使用过的工作目录整个打包。报告问题时只附脱敏的命令、版本、状态、末帧和错误摘要。
+
+## 来源和许可
+
+SimPool 由修改版 [ArkRogue](https://github.com/seeastar/arkrogue) 组成。驱动沿用 [MITNC-1.0](LICENSE)。ArkRogue 保留 [AGPL-3.0-or-later](vendor/arkrogue/LICENSE) 和[附加许可](vendor/arkrogue/NOTICE)。[各组件来源与声明](THIRD_PARTY.md)。
+
+本项目为非官方社区工具。游戏、商标和相关内容归各自权利人所有，请使用自己有权使用的本地客户端。

@@ -1,0 +1,89 @@
+# 本地材料副本、资源索引、转换缓存、运行环境和会话记录。
+/.local/
+/.cache/
+
+# 项目规则与文档纳入版本管理；本机调查资料保留在 .local/。
+
+# 构建与打包产物；不忽略源码、依赖锁文件或声明文件。
+target/
+/build/
+/dist/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.lib
+
+# 防止常见原版材料误放到本地材料目录之外。
+# 无扩展名资源、游戏表和脚本等仍须统一放在 .local/ 下。
+*_Data/
+StreamingAssets/
+global-metadata.dat
+*.ab
+*.bundle
+*.assets
+*.resS
+*.resource
+
+# 本机环境和编辑器临时状态。
+.env
+.env.*
+!.env.example
+.vs/
+*.user
+*.suo
+*.swp
+*.swo
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+/.playwright-cli/
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 私有协作设置
+AGENTS.local.md
+CLAUDE.local.md
+.claude/
+.cursor/
+.codex/
+.vscode/
+.idea/
+
+# 本机构建、环境和诊断产物
+.venv/
+venv/
+*.egg-info/
+*.exp
+*.ilk
+*.iobj
+*.ipdb
+*.pch
+*.tlog
+*.pyd
+*.whl
+*.log
+*.tmp
+*.i64
+*.idb
+*.bndb
+*.rzdb
+*.dmp
+*.pcap
+*.pcapng
+
+# 游戏资源及归档
+*.dat
+*.luac
+*.bytes
+*.pck
+*.bnk
+*.wem
+*.fsb
+*.tpk
+*.unity3d
+*.zip
+*.7z
+*.rar

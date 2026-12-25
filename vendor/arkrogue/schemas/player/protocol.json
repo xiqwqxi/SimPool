@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "commands": [
+    "status",
+    "start",
+    "end",
+    "restart",
+    "quit",
+    "resources",
+    "confirm_failure",
+    "save_record",
+    "discard_record"
+  ],
+  "states": {
+    "Idle": 0,
+    "PreparingServices": 1,
+    "PreparingInput": 2,
+    "LoadingBattleScene": 3,
+    "CreatingBattle": 4,
+    "Ready": 5,
+    "Running": 6,
+    "Finished": 7,
+    "Cleaning": 8,
+    "EnvironmentReady": 9,
+    "Failed": 10
+  },
+  "results": [
+    "ok",
+    "accepted",
+    "invalid_request",
+    "stale_session",
+    "invalid_sequence",
+    "invalid_command",
+    "configuration_rejected",
+    "invalid_state"
+  ],
+  "response_fields": [
+    "result",
+    "pid",
+    "session",
+    "state",
+    "phase",
+    "presentation_complete",
+    "failure_confirmation_ready",
+    "next_sequence",
+    "stage_id",
+    "snapshot_sha256",
+    "last_record_session",
+    "last_record",
+    "request_error",
+    "protocol_version",
+    "state_name",
+    "record_decision",
+    "record_error",
+    "operation_record"
+  ],
+  "encoding": "utf-8",
+  "request_limit": 16384,
+  "response_limit": 32768,
+  "input_file_limit": 1048576,
+  "prepared_resources_schema": "arkrogue-prepared-resources-v1",
+  "runtime_profile": {
+    "profile_id": "pc-v29-2026-11-22",
+    "binary_pe_sha256": "83fde14b0d745a75e043a9e9ed2cf85b1a943cd61ca41ff033b8a57d509bb8b3",
+    "metadata_sha256": "b441c2bcee7b8fd309894239156ebff019d36cf76180901f45a8a231e99b0084"
+  },
+  "dev_channel_schema": "arkrogue-dev-v1"
+}

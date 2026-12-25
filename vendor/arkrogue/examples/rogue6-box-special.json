@@ -1,0 +1,25 @@
+{
+  "schema": "arkrogue-spec-v1",
+  "topic_id": "rogue_6",
+  "stage": "ro6_n_1_3",
+  "operators": [
+    "char_123_fang"
+  ],
+  "box_layout": {
+    "stage_id": "ro6_n_1_3",
+    "boxes": [
+      {
+        "type": "trap_323_shsbox",
+        "row": 1,
+        "col": 4
+      }
+    ]
+  },
+  "special_enemies": {
+    "stage_id": "ro6_n_1_3",
+    "events": [
+      "1:0:0"
+    ]
+  },
+  "seed": 12345
+}

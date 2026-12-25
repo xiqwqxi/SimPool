@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "arkrogue-axis-v1"
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "native_auto": {
+      "$ref": "#/$defs/auto"
+    }
+  },
+  "required": [
+    "schema",
+    "actions"
+  ],
+  "$defs": {
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "phase": {
+          "enum": [
+            "queue",
+            "paused_ui"
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 511
+        },
+        "kind": {
+          "const": "deploy"
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "right",
+            "down",
+            "left"
+          ]
+        }
+      },
+      "required": [
+        "action_id",
+        "frame",
+        "phase",
+        "seq",
+        "kind",
+        "slot",
+        "x",
+        "y",
+        "direction"
+      ]
+    },
+    "auto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "arkrogue-native-auto-v1"
+        },
+        "source_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "random_seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483646
+        },
+        "journal_metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "standardPlayTime": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3.402823466e+38
+            },
+            "gameResult": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "remainingLifePoint": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "standardPlayTime",
+            "gameResult",
+            "remainingLifePoint"
+          ]
+        },
+        "timestamps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3.402823466e+38
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "source_manifest_sha256",
+        "random_seed",
+        "journal_metadata",
+        "timestamps"
+      ]
+    }
+  }
+}

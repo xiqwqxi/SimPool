@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "arkrogue-session-start-v1"
+    },
+    "prepared": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:[A-Za-z]:[/\\\\]|\\\\\\\\)[^\\r\\n\\u0000]+$"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\r\\n\\u0000]+$"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "theme": {
+          "const": "rogue_6"
+        }
+      },
+      "required": [
+        "account_id",
+        "start",
+        "theme"
+      ]
+    },
+    "use_record": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema",
+    "prepared",
+    "run",
+    "use_record"
+  ]
+}
