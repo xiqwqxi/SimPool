@@ -278,6 +278,8 @@ def _history(root, job, groups, base, prior, ordinary, *, audit_only):
 
 
 def _run(root, job, *, ids, config, limit, audit_only, retry_incomplete, dispatch=None):
+    if job.info.get("client_clock"):
+        raise ValueError("Client clock results cannot use ordinary confirmation")
     verification = job.verify()
     if verification["phase"] != "complete" or verification["finished"] != verification["total"]:
         raise ValueError("Resume the screening job to completion first")

@@ -95,8 +95,9 @@ class Options(Strict):
 class Requests:
     """Preflight slots once. Bad candidates are isolated by the caller."""
 
-    def __init__(self, installation, workers, defaults, policy):
+    def __init__(self, installation, workers, defaults, policy, *, client_clock=False):
         self.defaults = Options.model_validate(defaults).model_dump(exclude_none=True)
+        self.client_clock = client_clock
         self.policy = policy
         if self.defaults["decide_at"] and not policy:
             raise ValueError("Dynamic decisions require a callback and policy_id")
@@ -115,6 +116,8 @@ class Requests:
             plan = source
             spec = Options.model_validate(self.defaults)
         plan = prepare(plan, None, spec.horizon, False)
+        if self.client_clock and plan["runes"]:
+            raise ValueError("Client clock supports standard stages only")
         if not self.policy and spec.decide_at:
             raise ValueError("Missing policy for decision points")
         if any(t > spec.horizon for t in plan["checkpoints"]):

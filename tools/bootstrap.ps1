@@ -4,7 +4,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $pack = Join-Path $root 'runtime.zip'
 $sha = 'd20384e1e206b3659684c518324d6ae0d53ead288c639c03e8b29798e5c6e19f'
 $asset = 'https://github.com/xiqwqxi/SimPool/releases/download/v0.1.2/SimPool-win-x64.zip'
-$playerAsset = 'https://github.com/xiqwqxi/SimPool/releases/download/v0.1.3/ArkRoguePlayer.exe'
+$playerAsset = 'https://github.com/xiqwqxi/SimPool/releases/download/v0.1.4/ArkRoguePlayer.exe'
 $playerHash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime.lock.json') -Raw -Encoding UTF8 |
     ConvertFrom-Json).native.'player/ArkRoguePlayer.exe'
 $ark = Join-Path $root 'vendor\arkrogue'

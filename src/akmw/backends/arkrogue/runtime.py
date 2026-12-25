@@ -136,7 +136,12 @@ class Installation(BaseModel):
             PYTHONUTF8="1",
         )
         # Ordinary replay, scouting and confirmation never inherit screening options.
-        for name in ("ARKROGUE_SCREEN_FAST", "ARKROGUE_SCREEN_POSE", "ARKROGUE_SCREEN_CPU"):
+        for name in (
+            "ARKROGUE_SCREEN_FAST",
+            "ARKROGUE_SCREEN_POSE",
+            "ARKROGUE_SCREEN_CPU",
+            "ARKROGUE_CLIENT_CLOCK",
+        ):
             env.pop(name, None)
         started = time()
         with (directory / "worker.log").open("xb") as log:

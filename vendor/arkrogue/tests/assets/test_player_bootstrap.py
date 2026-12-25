@@ -5,8 +5,11 @@ import tempfile
 import unittest
 
 from arkrogue.core.runtime_paths import STATE, PYTHON_TOOLS, CODEC_SOURCE
-from arkrogue.materials.context import material_directory
+from arkrogue.materials.context import client_source, material_directory
+from arkrogue.materials.formats.index_reader import Materials
+from arkrogue.assets.conversion.selection import SourceDescriptor
 from arkrogue.assets.conversion.player_builder import (
+    CAMERA_SCHEMA_BUNDLE,
     battle_popup_schema,
     camera_schema,
     configure_shared_reader,
@@ -30,7 +33,21 @@ class CommonDialogBootstrapTests(unittest.TestCase):
         if not (PYTHON_TOOLS / "UnityPy").is_dir():
             raise unittest.SkipTest("Installed Unity reader is unavailable")
         cls.reader = configure_shared_reader(PYTHON_TOOLS, CODEC_SOURCE)
-        cls.camera_schemas = camera_schema(cls.reader, cls.client)
+        # Lean installations resolve the verified common bundle on demand.
+        def source():
+            root = cls.client.parent
+            inputs = Materials(root, client_source(root.name, state=STATE))
+            name, = (key for key in inputs.entries if CAMERA_SCHEMA_BUNDLE.fullmatch(key))
+            row = inputs.bundle(name)
+            return SourceDescriptor(
+                "fixed" if row["fixed"] else "official",
+                Path(row["path"]),
+                row["official_md5"] if row["official_digest_format"] == "md5" else None,
+                row["bytes"],
+                row["sha256"],
+            )
+
+        cls.camera_schemas = camera_schema(cls.reader, cls.client, source_resolver=source)
 
     def test_common_confirmation_keeps_original_configuration_and_camera(self):
         source_path = self.client / "Arknights_Data/level4"

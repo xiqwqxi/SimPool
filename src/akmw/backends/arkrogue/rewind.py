@@ -502,6 +502,8 @@ def _screen_controls(job, ids):
     """Bind selected archives to their verified tickets, never to a caller-supplied path."""
     from .screen.receipt import folder
 
+    if job.info.get("client_clock"):
+        raise ValueError("Client clock results cannot be used as fork controls")
     if job.info["record"] != "full":
         raise ValueError("Fork verification requires a full screening job")
     if isinstance(ids, (int, str)):

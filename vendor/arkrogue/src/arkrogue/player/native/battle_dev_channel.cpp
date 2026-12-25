@@ -314,6 +314,7 @@ struct BattleDevChannel::Impl {
     bool screen_opening = false;
     std::optional<std::uint64_t> opened_session;
     std::optional<std::uint64_t> hold_session;
+    std::optional<std::uint64_t> pause_after_fixed;
     std::optional<std::int32_t> observed_seed;
     std::uint64_t observed_session = 0;
     std::uint64_t step_session = 0;
@@ -1325,6 +1326,14 @@ struct BattleDevChannel::Impl {
               const BattleDiagnostics& diagnostics, HANDLE log) {
         if (!Enabled()) return;
 
+        if (pause_after_fixed) {
+            const bool same = *pause_after_fixed == battle.SessionNumber();
+            pause_after_fixed.reset();
+            if (same && battle.State() == BattleStartupState::Running &&
+                ControllerPlaying(runtime, battle.ObservedController()))
+                SetControllerPaused(runtime, battle.ObservedController(), true);
+        }
+
         if (step_active) {
             auto* controller = battle.ObservedController();
             if (battle.State() != BattleStartupState::Running ||
@@ -1495,7 +1504,12 @@ struct BattleDevChannel::Impl {
         if (until_exit && battle.FirstExperimentExit()) screen_hit = "enemy_exit";
         else if (!until_left.empty() && battle.ExperimentUnitLeft(until_left)) screen_hit = "unit_left";
         if (reached_frame || reached_time || !screen_hit.empty()) {
-            SetControllerPaused(runtime, controller, true);
+            // Pausing inside the controller prevents later fixed callbacks
+            // (including recovery tweens) from finishing this frame. In a
+            // full Unity step, hold the controller now and pause in Update
+            // before replying to the client. No second logic tick is allowed.
+            if (battle.ClientClock() && scripted) pause_after_fixed = step_session;
+            else SetControllerPaused(runtime, controller, true);
             if (scripted) hold_session = step_session;
             ClearStep();
         }

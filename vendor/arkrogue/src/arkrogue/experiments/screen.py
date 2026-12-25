@@ -144,6 +144,8 @@ def process(request, *, args, app, host, resources, version, caches, freeze, ide
 
     try:
         frozen = freeze(input_spec(task["plan"]))
+        if identity.get("client_clock") and "standard" not in frozen["stage"]:
+            raise ValueError("Client clock requires a standard stage")
     except (DomainError, ValueError, TypeError, KeyError, IndexError) as exc:
         # No battle command has been issued. Leave an input error, not a loss.
         detail["invalid"] = f"{type(exc).__name__}: {exc}"
@@ -241,6 +243,9 @@ def run(args, request):
     ):
         raise ValueError("Only isolated, muted screen workers are supported")
     fast = os.environ.get("ARKROGUE_SCREEN_FAST") == "1"
+    client_clock = os.environ.get("ARKROGUE_CLIENT_CLOCK") == "1"
+    if client_clock and (not fast or args.batch != 1):
+        raise ValueError("Client clock requires a held opening and batch 1")
     if not 1 <= args.batch <= (256 if fast else 64):
         raise ValueError("Unsupported screen step batch")
     os.environ["ARKROGUE_STEP_BATCH"] = str(args.batch)
@@ -250,7 +255,7 @@ def run(args, request):
     table_digest = digest(args.table)
     with ArkRogue() as app, state_lease(app.state), ExitStack() as cleanup:
         version = app._version()
-        pose_enabled = configure_screen_pose(version, fast=fast)
+        pose_enabled = configure_screen_pose(version, fast=fast and not client_clock)
         resources = app._resources(
             resolve_unity_runtime(app.state, allow_download=False)
         )
@@ -306,6 +311,8 @@ def run(args, request):
             )
             if fast != ("experiment_screen_opening_v1" in startup.splitlines()):
                 raise RuntimeError("Unconfirmed screening opening mode")
+            if client_clock != ("experiment_client_clock_v1" in startup.splitlines()):
+                raise RuntimeError("Unconfirmed Unity clock mode")
             if "Renderer: Null Device" in (runtime / "engine.log").read_text(
                 "utf8", errors="replace"
             ):
@@ -317,6 +324,7 @@ def run(args, request):
                 muted=True,
                 guards=guards,
                 fast_opening=fast,
+                client_clock=client_clock,
                 pose_eligible=pose_enabled,
                 step_reply=fast and "experiment_step_reply_v1" in startup.splitlines(),
                 selective_witness=True,

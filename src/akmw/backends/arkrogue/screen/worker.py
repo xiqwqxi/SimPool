@@ -61,6 +61,7 @@ def verify_identity(identity, info):
         or type(identity.get("pid")) is not int
         or identity["pid"] <= 0
         or identity.get("muted") is not True
+        or type(identity.get("batch")) is not int
         or identity.get("batch") != info["batch"]
         or identity.get("action_timing") != info["runtime"].get("action_timing")
         or any(identity.get(k) != info["runtime"][k] for k in keys)
@@ -73,6 +74,8 @@ def verify_identity(identity, info):
         raise AKMWError("VERSION_MISMATCH", "Unverified screening driver")
     if "fast_opening" in info and identity.get("fast_opening") is not info["fast_opening"]:
         raise AKMWError("CAPABILITY_UNAVAILABLE", "Unverified opening mode")
+    if identity.get("client_clock", False) is not info.get("client_clock", False):
+        raise AKMWError("CAPABILITY_UNAVAILABLE", "Unverified client clock mode")
     if info["guards"] and identity.get("guards") is not True:
         raise AKMWError(
             "CAPABILITY_UNAVAILABLE", "Native event stops require the screen-step build"
@@ -214,6 +217,10 @@ class Worker:
             ARKROGUE_SCREEN_FAST="1" if self.job.info.get("fast_opening") else "0",
             PYTHONUTF8="1",
         )
+        if self.job.info.get("client_clock"):
+            env["ARKROGUE_CLIENT_CLOCK"] = "1"
+        else:
+            env.pop("ARKROGUE_CLIENT_CLOCK", None)
         self.directory.mkdir()
         (self.directory / "worker.log").touch(exist_ok=False)
         command = [

@@ -72,6 +72,21 @@ with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
 - 0.1.3 起单条和多条计划动作都在暂停的指定帧执行。新记录带 `action_timing="held"`。逐条检查 `actions[].receipt.immediate` 为 `true`、`applied_frame` 等于 `at`、`pending_ops` 为 `0`，并检查 `actions[].effect`。`submitted` 统计实际提交数，`witnessed` 统计能从状态变化核实的动作数。同帧内登场又撤退的单位可能只出现在中间快照中。
 - 组所在帧的常规观测、停止条件和 `save` 存点位于整组之前。下一帧存点包含整组。实验性 `fork` 允许同帧操作，但若回退窗口发生不支持还原的实体变化，会拒绝回退。旧记录按旧时序检查，旧存点请用原版恢复。
 
+## 客户端时钟
+
+普通关核对极限时序时可以单独运行一次完整 Unity 循环。默认筛选仍采用确定性时钟和批量推进。
+
+```powershell
+.\sim.cmd start examples/1-7.json --out runs/client-check --client-clock --record full --stream
+.\sim.cmd verify runs/client-check
+```
+
+Python 使用 `pool.submit([row], out="runs/client-check", client_clock=True, record="full")`。支持单局、JSONL、并行和同模式作业恢复。每次选择新的输出目录。
+
+- 仅适用于普通关卡路径（`runes=[]`），自动选用 `batch=1`，使用开场原生回调在 F0 暂停。其他模式、手动指定更大的批量、`--normal-opening`、`--confirm` 和跨时钟的存点复用不受支持。使用 `resume` 时沿用原作业时钟。
+- 读取 `standard.client_clock=true` 和 `standard.deterministic=false` 确认模式。每个逻辑步交由 Unity 完成物理、动画和协程。原生关卡调度器按已阅剧情路径处理非阻塞剧情。外层更新间隔设为 16,667 微秒，保持游戏逻辑步长不变。同帧操作仍按输入顺序执行。
+- 在同一份输入上核对种子、动作生效帧、费用、敌人次序与首次出现、血量变化和终局。客户端的实际渲染间隔可能抖动，动画事件跨帧仍可能改变攻击顺序。该选项提供离线对照，不能代替实机验证。
+
 ## 推进步长与精度对照
 
 ```powershell
@@ -81,7 +96,7 @@ with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
 传入单份固定计划。工具依次用单实例快速开局运行，校验冻结输入和运行版本，按首次出现顺序归一化实例编号，保留帧内事件顺序。默认只保存 `report.json`，加 `--keep` 可留每局原始记录。首档是基准，`comparison.first_difference` 和 `first_event` 给出最早的事件差异，`first_action` 比较动作回执和前后费用、部署位，`terminal_equal` 比较终局。退出码 0 表示所测范围一致且动作都有见证，1 表示有差异、动作被拒或证据不足，2 表示输入或运行错误。到达 `horizon` 只覆盖此前的战斗。
 
 - 对照实机时分别记录动作提交、实际状态变化和观察回调。普通实时战斗暂停时可以立即撤退并使用当帧返还的费用。框架手动步进可能先将操作排队。同一帧的不同采样点也可能读到不同结果。
-- `enemy_born` 是出生回调，`appeared` 表示在帧快照中首次出现，首次移动另记为 `changed`。离线加速使用确定性时钟。普通 7-18 的一次对照中，离线首敌在 F32 出现，实时客户端暂停直读为 F33，框架逐帧记录为 F34。不要给所有事件统一平移帧号。
+- `enemy_born` 是出生回调，`appeared` 表示在帧快照中首次出现，首次移动另记为 `changed`。普通 7-18 的一次客户端时钟对照中，首敌在 F33 创建，F34 首次进入逐帧快照。两个时点均与实时客户端吻合。不要给所有事件统一平移帧号。
 - `hp_set` 记录写入回调，`changed.hp_raw` 记录帧间差值，两者不能相加。复活等机制可绕过写入回调。用 `frame_only_hp_changes` 查找仅从帧状态观察到的变化，缺少来源时保留未知。
 
 ## 读结果、停止和恢复

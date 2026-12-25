@@ -115,6 +115,8 @@ ARK_HOOK(EnemyDisappear, "Assembly-CSharp", "Torappu.Battle.Enemy", "OnDisappear
 ARK_HOOK(EnemyExit, "Assembly-CSharp", "Torappu.Battle.Enemy", "ReachExit", false, "System.Void", "")
 ARK_HOOK(EnemyBorn, "Assembly-CSharp", "Torappu.Battle.Enemy", "Born", false, "System.Void", "")
 ARK_HOOK(ExperimentEnemyReachedExit, "Assembly-CSharp", "Torappu.Battle.BattleController", "OnEnemyReachedExit", false, "System.Void", "Torappu.Battle.Enemy,Torappu.Battle.Tile")
+ARK_HOOK(ClientStart, "Assembly-CSharp", "Torappu.Battle.BattleController", "StartGame", false, "System.Void", "")
+ARK_HOOK(ClientStory, "Assembly-CSharp", "Torappu.StoryDB", "CheckStoryWithoutConsiderTrigger", false, "System.Boolean", "System.String,System.Boolean")
 ARK_HOOK(ExperimentEnemyRecycled, "Assembly-CSharp", "Torappu.Battle.BattleController", "OnEnemyRecycled", false, "System.Void", "Torappu.Battle.Enemy")
 ARK_HOOK(ExperimentSweep, "UnityEngine.CoreModule", "UnityEngine.Resources", "UnloadUnusedAssets", true, "UnityEngine.AsyncOperation", "")
 ARK_HOOK(ExperimentSetHp, "Assembly-CSharp", "Torappu.Battle.Entity", "set_hp", false, "System.Void", "Torappu.FP")

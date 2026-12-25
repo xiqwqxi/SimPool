@@ -24,6 +24,15 @@ class ScreenJob:
     """One immutable queue. Results stream in commit order, with stable input indexes."""
 
     def __init__(self, ledger, info, policy=None):
+        if type(info.get("client_clock", False)) is not bool or (
+            info.get("client_clock")
+            and (
+                info.get("fast_opening") is not True
+                or type(info.get("batch")) is not int
+                or info["batch"] != 1
+            )
+        ):
+            raise ValueError("Invalid client clock job settings")
         self.ledger = ledger
         self.path = ledger.path
         self.info = info
@@ -423,7 +432,7 @@ class SimPool:
                     try:
                         verify_identity(worker.identity, job.info)
                     except AKMWError:
-                        # A normal-opening job and a fast-opening job cannot share a process.
+                        # Opening and clock modes are fixed for the life of the process.
                         worker.close()
                     else:
                         try:
@@ -487,9 +496,9 @@ class SimPool:
             )
         return identity
 
-    def _batch_for(self, fast_opening, *, archived=None):
+    def _batch_for(self, fast_opening, *, client_clock=False, archived=None):
         """Resolve once per job. Explicit limits must also match on resume."""
-        limit = 256 if fast_opening else 64
+        limit = 1 if client_clock else (256 if fast_opening else 64)
         if self._automatic_batch and self.batch == 256:
             if type(archived) is int and 1 <= archived <= limit:
                 return archived
@@ -546,20 +555,25 @@ class SimPool:
         decide_at=(),
         retries=1,
         fast_opening=True,
+        client_clock=False,
         prune=False,
         confirm=False,
         confirm_limit=None,
         confirm_config=None,
     ):
         confirmation = self._confirmation(confirm, confirm_limit, confirm_config)
-        identity = self._check(policy, policy_id)
         if type(prune) is not bool or (prune and policy is not None):
             raise ValueError("Prefix pruning is only for static plans")
-        batch = self._batch_for(fast_opening)
+        batch = self._batch_for(fast_opening, client_clock=client_clock)
+        if type(client_clock) is not bool or (
+            client_clock and (not fast_opening or batch != 1 or confirm)
+        ):
+            raise ValueError("Client clock requires fast_opening=True, batch=1 and confirm=False")
         if type(fast_opening) is not bool or (not fast_opening and batch > 64):
             raise ValueError("Frame batches above 64 require the fast screening mode")
         if record not in ("full", "summary") or type(retries) is not int or not 0 <= retries <= 10:
             raise ValueError("record must be full or summary, retries in 0..10")
+        identity = self._check(policy, policy_id)
         ledger = Ledger(directory(self.root, out))
         validator = Requests(
             self.install,
@@ -571,6 +585,7 @@ class SimPool:
                 decide_at=list(decide_at),
             ),
             policy,
+            client_clock=client_clock,
         )
         info = ledger.create(
             plans,
@@ -579,6 +594,7 @@ class SimPool:
                 runtime=identity,
                 batch=batch,
                 fast_opening=fast_opening,
+                client_clock=client_clock,
                 prune=prune,
                 policy_id=policy_id,
                 retries=retries,
@@ -600,12 +616,19 @@ class SimPool:
     ):
         confirmation = self._confirmation(confirm, confirm_limit, confirm_config)
         job = ScreenJob.open(self.root, out)
+        client_clock = job.info.get("client_clock", False)
+        if client_clock and confirm:
+            raise ValueError("Client clock cannot use automatic confirmation")
         identity = self._check(policy, policy_id)
         if (
             job.info["runtime"] != identity
             or type(job.info["batch"]) is not int
             or job.info["batch"]
-            != self._batch_for(job.info.get("fast_opening", False), archived=job.info["batch"])
+            != self._batch_for(
+                job.info.get("fast_opening", False),
+                client_clock=client_clock,
+                archived=job.info["batch"],
+            )
             or job.info["policy_id"] != policy_id
         ):
             raise AKMWError(

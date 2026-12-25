@@ -28,7 +28,7 @@ Pop-Location
 
 ## 更新原生 Player
 
-0.1.3 单独发布 `ArkRoguePlayer.exe`，沿用已固定的 Python 依赖。同步更新 `tools/bootstrap.ps1` 的 `$playerAsset` 地址和 `tools/runtime.lock.json` 的 Player 摘要。首次安装时会先校验依赖归档，再替换旧程序并核对新程序的摘要。测试本地编译产物时可将它放在 `sim.cmd` 旁，在新目录运行 `setup` 和 `doctor`。
+0.1.4 单独发布 `ArkRoguePlayer.exe`，沿用已固定的 Python 依赖。同步更新 `tools/bootstrap.ps1` 的 `$playerAsset` 地址和 `tools/runtime.lock.json` 的 Player 摘要。首次安装时会先校验依赖归档，再替换旧程序并核对新程序的摘要。测试本地编译产物时可将它放在 `sim.cmd` 旁，在新目录运行 `setup` 和 `doctor`。
 
 ## 可选的依赖重建
 

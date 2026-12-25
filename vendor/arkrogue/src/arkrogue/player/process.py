@@ -273,6 +273,9 @@ class PlayerProcess:
             and os.environ.get("ARKROGUE_SCREEN_FAST") == "1"
         )
         limit = 256 if fast_screen else 64
+        client_clock = os.environ.get("ARKROGUE_CLIENT_CLOCK") == "1"
+        if client_clock and (not fast_screen or batch != 1):
+            raise ValueError("Client clock requires a held opening and batch 1")
         if not 1 <= batch <= limit:
             raise ValueError(f"ARKROGUE_STEP_BATCH must be in 1..{limit}")
         command = c.create_unicode_buffer(
@@ -399,6 +402,7 @@ class PlayerProcess:
                                 **(
                                     {"ARKROGUE_SCREEN_FAST": "1"} if fast_screen else {}
                                 ),
+                                **({"ARKROGUE_CLIENT_CLOCK": "1"} if client_clock else {}),
                                 **(
                                     {
                                         "ARKROGUE_SCREEN_CPU": os.environ[

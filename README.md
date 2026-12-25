@@ -2,9 +2,9 @@
 
 SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗。输入一份 JSON 操作轴，就可以看单局结果、并行筛选一批变体，或把候选胜局交给普通 Player 独立复跑。支持命令行、JSONL 和 Python。
 
-**[下载 0.1.3 源码](https://github.com/xiqwqxi/SimPool/archive/refs/tags/v0.1.3.zip)** · [原生 Player](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.3) · [批量接口](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
+**[下载 0.1.4 源码](https://github.com/xiqwqxi/SimPool/archive/refs/tags/v0.1.4.zip)** · [原生 Player](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.4) · [批量接口](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
 
-**升级到 0.1.3** 请在新目录准备源码并重新执行 `setup`。本版更新了原生 Player，单条动作也改为当帧执行，旧轴的技能可用性和终局可能变化。保留旧目录以恢复旧任务，新版复跑请使用新任务目录。
+**升级到 0.1.4** 请在新目录准备源码并重新执行 `setup`。本版更新了原生 Player，增加普通关的客户端时钟选项，默认仍走高速筛选。保留旧目录以恢复旧任务，新版复跑请使用新任务目录。
 
 ## 第一次跑
 
@@ -22,9 +22,9 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 
 `doctor` 的 `ok` 为 `true` 表示配置和文件检查通过。`demo` 会完整跑一局 [1-7 示例](examples/1-7.json)，返回 `job` 路径、`finished` 和 `counts`。在本次验收版本上，示例得到 `"counts": {"won": 1}`。拿到结果后可用 `.\sim.cmd stats <job路径>` 查看耗时。
 
-仓库和 Player 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。首次运行会从 [0.1.2 归档](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.2) 提取固定的 Python 环境和依赖，用 [0.1.3 的 Player](https://github.com/xiqwqxi/SimPool/releases/download/v0.1.3/ArkRoguePlayer.exe) 替换其中的旧程序，核对摘要后安装。`setup` 还会按需下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。
+仓库和 Player 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。首次运行会从 [0.1.2 归档](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.2) 提取固定的 Python 环境和依赖，用 [0.1.4 的 Player](https://github.com/xiqwqxi/SimPool/releases/download/v0.1.4/ArkRoguePlayer.exe) 替换其中的旧程序，核对摘要后安装。`setup` 还会按需下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。
 
-离线安装时，提前把 0.1.2 归档内的 `runtime.zip` 和 0.1.3 的 `ArkRoguePlayer.exe` 放在 `sim.cmd` 旁。用下面的命令指定空白 Unity 运行包。
+离线安装时，提前把 0.1.2 归档内的 `runtime.zip` 和 0.1.4 的 `ArkRoguePlayer.exe` 放在 `sim.cmd` 旁。用下面的命令指定空白 Unity 运行包。
 
 ```powershell
 .\sim.cmd setup --client "D:\Games\GameClient" --unity-runtime "D:\Downloads\unity.zip" --no-download
@@ -44,6 +44,7 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 复制 `examples/1-7.json` 后再修改。普通关使用 `stages` 返回的 `id`，普通 7-18 对应 `main_07-16`。`operators` 描述角色和练度，`actions` 按战斗帧 `at` 发出 `deploy`、`skill`、`retreat`。部署要给出 `row`、`col` 和 `dir`。关卡改变时要重新选格和校准费用、技能时机。
 
 - `start` 默认输出摘要。每个新任务使用独立的 `--out`。`--record full` 额外保留帧记录，占用更多磁盘。
+- 普通关需要核对出怪、攻击先后或复活时序时，另跑一次 `--client-clock`。它让 Unity 每步完成物理、动画和协程，速度较慢。详见[客户端时钟](docs/API.md#客户端时钟)。
 - `won` 是筛选胜局。`--confirm` 在筛选结束后用普通 Player 复跑，复核结果在 `confirmation/index.json`。`confirmed` 表示离线独立复现。游戏版本、种子、批量步进和模式都可能影响结果，实机复现仍需验证。
 - 常用入口有 `.\sim.cmd start --help`、`.\sim.cmd sim --help` 和 `.\sim.cmd arkrogue --help`。相对路径以 `sim.cmd` 所在目录为准。
 

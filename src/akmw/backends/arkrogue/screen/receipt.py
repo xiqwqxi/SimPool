@@ -388,6 +388,13 @@ def verify_summary(path, info, ticket, entry, executions):
         return
     plan = ticket["task"]["plan"]
     trace = entry["trace"]
+    standard = entry.get("standard") or {}
+    client_clock = info.get("client_clock", False)
+    require(
+        standard.get("client_clock", False) is client_clock
+        and (not client_clock or (plan["runes"] == [] and standard.get("deterministic") is False)),
+        "Changed client clock summary",
+    )
     held = held_actions(done["worker"])
     if entry["status"] != "missed_opening":
         groups = by_frame(plan["actions"])

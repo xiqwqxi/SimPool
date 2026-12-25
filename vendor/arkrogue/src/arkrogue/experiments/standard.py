@@ -86,18 +86,23 @@ class StandardTable:
         return result
 
 
-def verify_standard(stage, receipt):
+def verify_standard(stage, receipt, *, client_clock=False):
     group = stage["standard"]["diff_group"]
     final = 2 if stage["difficulty"] == 2 else {0: 1, 1: 4, 2: 1, 4: 2, 7: 1}[group]
     expected = dict(
         mode="DEFAULT",
         game_tag="default",
-        deterministic=True,
+        deterministic=not client_clock,
         stage_id=stage["id"],
         level_id=stage["level_id"],
         difficulty=stage["difficulty"],
         diff_group=group,
         final_difficulty=final,
     )
-    if not receipt or any(receipt.get(k) != v for k, v in expected.items()):
+    if (
+        not receipt
+        or receipt.get("client_clock", False) is not client_clock
+        or receipt.get("deterministic") is not expected["deterministic"]
+        or any(receipt.get(k) != v for k, v in expected.items())
+    ):
         raise RuntimeError("Standard mode or difficulty did not match the frozen stage")

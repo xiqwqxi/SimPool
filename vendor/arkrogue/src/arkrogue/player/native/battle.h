@@ -38,6 +38,7 @@ public:
     il2cpp::Object* InspectionOriginalLevel() const;
     il2cpp::Object* ObservedController() const noexcept;
     static bool ScreenEventPosesRequested() noexcept;
+    bool ClientClock() const noexcept;
     void MarkScreenPoseHook() noexcept;
     bool ScreenEventPosesActive() const noexcept;
     std::optional<std::int32_t> ObservedInputSeed();

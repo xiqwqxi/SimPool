@@ -176,6 +176,14 @@ class StandardStageTests(unittest.TestCase):
         stage = self.table.stage(case("tough_11-18"))
         good = receipt("tough_11-18", "Obt/Main/level_tough_11-18", 1, 4, 2)
         verify_standard(stage, good)
+        client = dict(good, deterministic=False, client_clock=True)
+        verify_standard(stage, client, client_clock=True)
+        with self.assertRaises(RuntimeError):
+            verify_standard(stage, client)
+        with self.assertRaises(RuntimeError):
+            verify_standard(stage, good, client_clock=True)
+        with self.assertRaises(RuntimeError):
+            verify_standard(stage, dict(good, deterministic=False), client_clock=True)
         for change in (
             dict(mode="ROGUELIKE"),
             dict(deterministic=False),

@@ -7,4 +7,5 @@
 - 每帧按输入顺序执行部署、技能和撤退，重复目标交给原生逻辑判断。参考[同格替换示例](examples/same-frame-refund.json)，检查每步的 `applied_frame` 和 `effect`。不要为消除拒绝而自动将操作移到下一帧。
 - 退出码为零也要核对 `phase`、`finished`、`counts` 和逐局回执。区分失败、超时、无效输入、策略提前停止和自然战败。只对独立复核成功的局报告 `confirmed`。未验证实机时明确说明。
 - 默认静音、少量记录。每次使用新任务目录。恢复用 `resume`，停止用 `stop`。禁止将客户端、运行目录、凭据、私人路径或本地导出表加入提交或分发包。
+- 普通关对照实时战斗时，用相同输入在新任务中加 `--client-clock --record full`，核对 `standard.client_clock`、动作回执和关键事件。此模式单步执行，不与 `--confirm` 或 `--normal-opening` 混用。默认高速模式继续用于大规模筛选。
 - 开发验证可用 Python 3.12+ 安装 `.[dev]` 后执行 `python -m pytest -q tests`。改动原生组件时同步更新构建锁，详见 [BUILD](docs/BUILD.md)。

@@ -309,7 +309,11 @@ def run_screen(
         ):
             raise RuntimeError("Screen archive mismatch")
         if "standard" in frozen["stage"]:
-            verify_standard(frozen["stage"], result.get("standard"))
+            verify_standard(
+                frozen["stage"],
+                result.get("standard"),
+                client_clock=os.environ.get("ARKROGUE_CLIENT_CLOCK") == "1",
+            )
         log(
             "finish",
             record=record.name,

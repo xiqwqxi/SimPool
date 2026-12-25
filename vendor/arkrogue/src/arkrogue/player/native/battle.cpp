@@ -1458,9 +1458,9 @@ end)
             // Use the material's own DEFAULT, including its null extraData.
             const auto size = runtime->ValueSize(type);
             runtime->GetStaticField(type, "DEFAULT", runtime->Unbox(mode), size);
-            // Lab steps advance multiple logic frames per rendered frame.
-            // Schedule using the deterministic clock, as in the original runner.
-            runtime->SetField(mode, "isDeterministic", true);
+            // Batched screening needs the game's deterministic scheduler.
+            // The Unity-loop worker lets the engine advance ordinary coroutines.
+            runtime->SetField(mode, "isDeterministic", !client_clock);
         }
         const auto optional_mode = runtime->ConstructNullableValue(
             runtime->FieldClass(runtime->GetObjectClass(input), "gameModeMeta"), mode);
@@ -1707,10 +1707,15 @@ end)
                            "LoadSceneAsync", {path, &mode}));
     }
 
-    // This affects only the original opening presentation in a dedicated screen
-    // process. The original callback still starts the battle. No fixed battle
-    // update is allowed through until the normal clock is restored and held.
+    // Model two render updates per 30 Hz logic frame. Round up to a whole
+    // microsecond. Some baked animation callbacks require elapsed > key time,
+    // and fixedDeltaTime/2 falls just short of a nominal 60 Hz interval.
+    static constexpr float client_delta = 16667.0f / 1000000.0f;
+
+    // Keep the original presentation callback. Client mode also needs a
+    // bounded opening step so Unity cannot spend a long frame on coroutines.
     const bool fast_screen = result_only && GetEnvironmentVariableW(L"ARKROGUE_SCREEN_FAST", nullptr, 0);
+    const bool client_clock = fast_screen && GetEnvironmentVariableW(L"ARKROGUE_CLIENT_CLOCK", nullptr, 0);
     bool presenting = false;
     float saved_capture_delta = 0.0f;
 
@@ -1720,7 +1725,7 @@ end)
         if (enabled) {
             saved_capture_delta = ReadBox<float>(*runtime, Static(type, "get_captureDeltaTime"));
         }
-        float delta = enabled ? 0.25f : saved_capture_delta;
+        float delta = enabled ? (client_clock ? client_delta : 0.25f) : saved_capture_delta;
         Static(type, "set_captureDeltaTime", {&delta});
         if (ReadBox<float>(*runtime, Static(type, "get_captureDeltaTime")) != delta)
             throw std::runtime_error("Unexpected screen presentation clock");
@@ -1839,6 +1844,16 @@ end)
         if (enabled && (!fast_screen || configuration.axis || events.Scouting() ||
                         GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0))) return;
         auto* type = Type("UnityEngine", "Time", "UnityEngine.CoreModule");
+        if (client_clock) {
+            float delta = enabled ? client_delta : saved_capture_delta;
+            Static(type, "set_captureDeltaTime", {&delta});
+            if (ReadBox<float>(*runtime, Static(type, "get_captureDeltaTime")) != delta)
+                throw std::runtime_error("Unity clock did not adopt the requested interval");
+            screen_clock = enabled;
+            if (enabled) SelectScreenCpu();
+            PlayerLog(log, enabled ? "client_clock_us=16667" : "client_clock=restored");
+            return;
+        }
         const auto read_scale = [&] {
             return ReadBox<float>(*runtime, Static(type, "get_timeScale"));
         };
@@ -1883,6 +1898,8 @@ end)
         standard_receipt.clear();
         events.ConfigureScout(result_only && !configuration.axis);
         standard_skipped_stories = 0;
+        if (client_clock && (!configuration.standard_group || configuration.axis))
+            throw std::runtime_error("Client clock requires a standard screening session");
         if (IsCrisisStage() && (!result_only || configuration.standard_group || configuration.axis))
             throw std::runtime_error("Crisis stages require the isolated experiment runner");
         if (configuration.standard_group && !result_only)
@@ -2522,6 +2539,10 @@ std::string BattleStartup::ExperimentRewind(std::string_view operation) {
     }
     image.Release(rt);
     return {};
+}
+
+bool BattleStartup::ClientClock() const noexcept {
+    return impl_->client_clock;
 }
 
 bool BattleStartup::ScreenEventPosesRequested() noexcept {

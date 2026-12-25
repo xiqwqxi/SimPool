@@ -20,12 +20,20 @@ def add_parser(subs, name="screen"):
     start.add_argument("--input", type=Path, help="a UTF-8 JSONL file, one candidate per line")
     start.add_argument("--out", type=Path, required=True)
     start.add_argument(
-        "--batch", type=int, help="frame cap per update (fast 256, normal opening 64)"
+        "--batch",
+        type=int,
+        help="frame cap per update (fast 256, normal opening 64, client clock 1)",
     )
-    start.add_argument(
+    opening = start.add_mutually_exclusive_group()
+    opening.add_argument(
         "--normal-opening",
         action="store_true",
         help="preserve the normal opening presentation and external pause",
+    )
+    opening.add_argument(
+        "--client-clock",
+        action="store_true",
+        help="use the full Unity loop for standard stages (batch 1, no --confirm)",
     )
     start.add_argument("--horizon", type=int, default=11000)
     start.add_argument("--retries", type=int, default=1, help="extra attempts after a worker fault")
@@ -198,6 +206,7 @@ def run(args, root):
                 record=args.record,
                 retries=args.retries,
                 fast_opening=not args.normal_opening,
+                client_clock=args.client_clock,
                 prune=args.prune,
                 **confirmation,
             )

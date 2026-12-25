@@ -1329,12 +1329,51 @@ struct PlayerSession::Impl {
         }
     }
 
+    UpdateCallback original_start_game = nullptr;
+    using StoryCheck = bool (*)(Object*, Object*, bool, const Method*);
+    StoryCheck original_story_check = nullptr;
+
+    static bool OnClientStory(Object* db, Object* key, bool trigger, const Method* method) {
+        auto* self = active;
+        if (GetCurrentThreadId() == self->unity_thread &&
+            self->battle.State() == BattleStartupState::Running &&
+            self->battle.Configuration().standard_group) return false;
+        return self->original_story_check(db, key, trigger, method);
+    }
+
+    static void OnClientStart(Object* controller, const Method* method) {
+        auto* self = active;
+        self->original_start_game(controller, method);
+        // The original start schedules Unity coroutines. Holding just the
+        // controller's FixedUpdate until the first pipe request lets them run.
+        try {
+            auto& rt = self->runtime;
+            if (controller != self->battle.ObservedController() || rt.ScreenFrame() != 0 ||
+                rt.GetField<std::int32_t>(controller, "m_state") != 2)
+                throw std::runtime_error("Client clock missed the playing boundary");
+            auto* keys = rt.FindClass("Torappu.Battle", "Consts+BattlePauseKey");
+            auto key = rt.GetStaticField<std::int32_t>(keys, "UI_CONTROLLER");
+            bool paused = true;
+            std::array<void*, 2> args{&paused, &key};
+            rt.Call(controller, "SetPaused", args);
+        } catch (const std::exception& error) {
+            PlayerLog(self->log, "client_clock_error=" + std::string(error.what()));
+            self->RequestQuit(2);
+        }
+    }
+
     static void OnFixedUpdate(Object* controller, const Method* method) {
         // Unity may dispatch more physics callbacks before it services the
         // pending quit. Do not advance a session whose restore check failed.
         if (!active->pose_counts.Healthy()) return;
         if (active->dev_channel.Holding(active->battle) ||
             active->dev_channel.WaitingForOpening(active->battle, active->runtime, controller)) return;
+        if (active->battle.ClientClock()) {
+            // Return to Unity for physics, animation callbacks and coroutines.
+            // Process the next operation in Update, after the fixed phase.
+            RunOneFixedUpdate(controller, method);
+            return;
+        }
         // Only batch explicit frame steps. Re-check after each original update so
         // a pause, terminal state or completed step cannot overrun the boundary.
         for (unsigned i = 0; i < active->dev_channel.StepBatch(); ++i) {
@@ -1446,6 +1485,12 @@ struct PlayerSession::Impl {
             PlayerLog(log, "experiment_step_reply_v1");
             if (GetEnvironmentVariableW(L"ARKROGUE_SCREEN_FAST", nullptr, 0)) {
                 PlayerLog(log, "experiment_screen_opening_v1");
+                if (battle.ClientClock()) {
+                    QueueHook(HookId::ClientStart, &OnClientStart, original_start_game, "BattleController.StartGame");
+                    QueueHook(HookId::ClientStory, &OnClientStory, original_story_check,
+                              "StoryDB.CheckStoryWithoutConsiderTrigger");
+                    PlayerLog(log, "experiment_client_clock_v1");
+                }
                 if (dev_options.enable_commands && !dev_options.enable_diagnostics &&
                     BattleStartup::ScreenEventPosesRequested()) {
                     QueueHook(HookId::ApplyPoseEvent, &OnScreenPose, original_pose,

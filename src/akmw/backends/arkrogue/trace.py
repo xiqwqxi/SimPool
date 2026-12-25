@@ -216,7 +216,10 @@ def scan(path, record, *, frame=None, unit=None, scout=False, terminal=None, scr
 
 def standard_observation(plan, record, opening, worker):
     """Bind the StageDB readback to the plan, table and live opening, not just the map."""
+    client_clock = worker.get("client_clock", False)
+    require(type(client_clock) is bool, "Invalid worker clock")
     if plan.get("runes") != []:
+        require(not client_clock, "Client clock requires a standard stage")
         require("standard" not in record, "Unexpected standard-mode receipt")
         if is_crisis(plan.get("stage", "")) or "crisis" in plan:
             verify_frozen(plan, record["input"])
@@ -234,7 +237,9 @@ def standard_observation(plan, record, opening, worker):
         and stage["node_type"] == 0
         and receipt.get("mode") == "DEFAULT"
         and receipt.get("game_tag") == "default"
-        and receipt.get("deterministic") is True
+        and receipt.get("deterministic") is (not client_clock)
+        and receipt.get("client_clock", False) is client_clock
+        and (not client_clock or (worker.get("batch") == 1 and worker.get("fast_opening") is True))
         and group in (0, 1, 2, 4, 7)
         and group == receipt.get("diff_group")
         and stage["difficulty"] in (1, 2)

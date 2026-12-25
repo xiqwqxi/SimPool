@@ -4,9 +4,9 @@ std::string standard_receipt;
 std::int32_t standard_difficulty = 0;
 std::size_t standard_skipped_stories = 0;
 
-// No account story flags or interactive tutorial UI. The scheduler waits for
-// the original action time before it checks isValid. Removing a story outright
-// can bring the following fragment forward by tens of seconds (e.g. GT-1).
+// Keep the action and its scheduled time. In the Unity loop even a read story
+// yields once before the next item. Leave its validity intact and suppress
+// the presentation through the normal story query while the battle runs.
 void PrepareStandardFragment(Object* actions) {
     if (!actions) return;
     auto values = ReferenceElements(actions);
@@ -22,10 +22,11 @@ void PrepareStandardFragment(Object* actions) {
         if (value != story && value != tutorial) continue;
         if (runtime->GetField<bool>(action, "blockFragment"))
             throw std::runtime_error("Standard stage requires a blocking tutorial");
+        ++standard_skipped_stories;
+        if (client_clock) continue;
         auto* copy = CloneLevelPart(action);
         runtime->SetField(copy, "isValid", false);
         runtime->ArraySetValue(actions, i, copy);
-        ++standard_skipped_stories;
     }
 }
 
@@ -61,14 +62,22 @@ void ConfirmStandardStage() {
     if (!mode || ReadBox<std::uint8_t>(*runtime, Call(mode, "get_gameModeType")) !=
         runtime->GetStaticField<std::uint8_t>(Type("Torappu.Battle", "GameModeMeta+GameModeType"), "DEFAULT"))
         throw std::runtime_error("Standard stage did not start in DEFAULT mode");
-    if (!ReadBox<bool>(*runtime, Static(Type("Torappu.Battle", "BattleController"), "get_isDeterministic")))
+    const bool deterministic = ReadBox<bool>(*runtime,
+        Static(Type("Torappu.Battle", "BattleController"), "get_isDeterministic"));
+    if (deterministic == client_clock)
         throw std::runtime_error("Standard stage did not adopt the experiment clock");
+    if (client_clock && (!screen_clock ||
+        ReadBox<float>(*runtime, Static(Type("UnityEngine", "Time", "UnityEngine.CoreModule"),
+                                       "get_captureDeltaTime")) != client_delta))
+        throw std::runtime_error("Standard stage did not adopt the Unity loop interval");
     auto* level = Keep(Call(controller, "get_levelData"));
     auto* options = Keep(runtime->GetFieldValue(level, "options"));
     const auto life = runtime->GetField<std::int32_t>(options, "maxLifePoint");
     const auto cost = runtime->GetField<std::int32_t>(options, "initialCost");
     const auto limit = runtime->GetField<std::int32_t>(options, "characterLimit");
-    standard_receipt = ",\n\"standard\":{\"mode\":\"DEFAULT\",\"game_tag\":\"default\",\"deterministic\":true,\"stage_id\":" +
+    standard_receipt = ",\n\"standard\":{\"mode\":\"DEFAULT\",\"game_tag\":\"default\"," +
+        std::string(client_clock ? "\"deterministic\":false,\"client_clock\":true," : "\"deterministic\":true,") +
+        "\"stage_id\":" +
         QuoteJson(configuration.stage_id) + ",\"level_id\":" + QuoteJson(configuration.level_id) +
         ",\"difficulty\":" + std::to_string(configuration.difficulty) +
         ",\"diff_group\":" + std::to_string(*configuration.standard_group) +
