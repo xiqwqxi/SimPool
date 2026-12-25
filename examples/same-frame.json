@@ -1,0 +1,61 @@
+{
+  "stage": "main_07-16",
+  "seed": 1,
+  "runes": [],
+  "operators": [
+    {
+      "id": "char_4228_closur",
+      "phase": 2,
+      "level": 90,
+      "potential": 6,
+      "trust": 100,
+      "skill_index": 2,
+      "skill_level": 7,
+      "mastery": 3,
+      "module": {
+        "id": "uniequip_002_closur",
+        "level": 3
+      }
+    },
+    {
+      "id": "char_222_bpipe",
+      "phase": 2,
+      "level": 90,
+      "potential": 6,
+      "trust": 100,
+      "skill_index": 3,
+      "skill_level": 7,
+      "mastery": 3,
+      "module": null
+    }
+  ],
+  "actions": [
+    {
+      "at": 7,
+      "kind": "deploy",
+      "target": "char_4228_closur",
+      "row": 2,
+      "col": 4,
+      "dir": 3
+    },
+    {
+      "at": 7,
+      "kind": "deploy",
+      "target": "token_10066_closur_ourbase",
+      "row": 2,
+      "col": 1,
+      "dir": 1
+    },
+    {
+      "at": 7,
+      "kind": "skill",
+      "target": "char_4228_closur",
+      "skill": "skchr_closur_2"
+    }
+  ],
+  "checkpoints": [
+    7,
+    8,
+    15
+  ]
+}

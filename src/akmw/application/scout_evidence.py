@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from akmw.backends.arkrogue import inspect_case
+from akmw.backends.arkrogue.deployments import by_frame, check_groups
 from akmw.backends.arkrogue.plans import Plan
 from akmw.backends.arkrogue.runtime import runtime_identity
 from akmw.contracts.version import stable_digest
@@ -62,7 +63,23 @@ def _verify_actions(directory, case, plan, index, *, require_placement=False):
         or not len(due) == case["submitted"] == case["witnessed"] == len(submits) == len(effects)
     ):
         raise ValueError("missing action evidence or inconsistent case")
+    requested = [a.model_dump(exclude_none=True) for a in due]
+    grouped = {tick for tick, group in by_frame(requested).items() if len(group) > 1}
+    check_groups(
+        requested,
+        events,
+        case["pid"],
+        case["trace"]["last"],
+        won=True,
+    )
     for action, submit, effect in zip(due, submits, effects, strict=True):
+        if action.at in grouped:
+            if (
+                submit["action"] != action.model_dump(exclude_none=True)
+                or effect.get("action") != submit["action"]
+            ):
+                raise ValueError("Reordered same-frame actions")
+            continue
         receipt = submit["receipt"]
         if (
             submit["action"] != action.model_dump(exclude_none=True)

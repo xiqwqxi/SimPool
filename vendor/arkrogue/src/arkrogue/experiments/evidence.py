@@ -44,6 +44,36 @@ def focus_result(states, case):
     )
 
 
+def recorded_effects(rows, states):
+    """Replay held groups against each intermediate snapshot, not a shared final unit."""
+    effects = []
+    previous = None
+    for index, row in enumerate(rows):
+        if row["kind"] != "submit":
+            continue
+        action, receipt = row["action"], row["receipt"]
+        tick = action["at"]
+        if not receipt.get("immediate"):
+            effects.append(witness(action, receipt, states[tick], states[tick + 1]))
+            previous = None
+            continue
+        before = previous if previous and previous["frame"] == tick else states[tick]
+        event = rows[index + 1]
+        if (
+            event["kind"] != "effect"
+            or event["action"] != action
+            or event["at"] != tick
+            or event["frame"] != tick
+        ):
+            raise ValueError("Missing ordered paused-frame evidence")
+        previous = event["state"]
+        observed = witness(action, receipt, before, previous)
+        if event["effect"] != observed:
+            raise ValueError("Paused-frame effect mismatch")
+        effects.append(observed)
+    return effects
+
+
 def compare(directory, case):
     data = (directory / "events.jsonl").read_bytes()
     rows = [json.loads(s) for s in data.splitlines()]
@@ -84,15 +114,7 @@ def compare(directory, case):
     ]
     due = [a for a in case["actions"] if a["at"] < end["frame"]]
     submitted = [row for row in rows if row["kind"] == "submit"]
-    effects = [
-        witness(
-            row["action"],
-            row["receipt"],
-            states[row["action"]["at"]],
-            states[row["action"]["at"] + 1],
-        )
-        for row in submitted
-    ]
+    effects = recorded_effects(rows, states)
     focus = focus_result(states, case)
     observed = {
         u["id"]: u["max_hp"]

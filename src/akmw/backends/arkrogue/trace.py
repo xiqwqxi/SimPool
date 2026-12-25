@@ -13,6 +13,7 @@ from akmw.contracts.errors import AKMWError
 
 from .crisis import is_crisis, verify_frozen
 from .crisis import receipt as crisis_receipt
+from .deployments import by_frame, check_requests
 from .runtime import sha256, write
 
 
@@ -286,8 +287,19 @@ def inspect_case(directory: Path, frame=None, unit=None):
         type(summary.get("life")) is int and summary["life"] == terminal.get("life_point"),
         "Summary and final sample life disagree",
     )
+    plan = json.loads((directory / "plan.json").read_bytes())
+    actions = plan.get("actions", [])
+    if len(actions) != len(by_frame(actions)):
+        last = terminal["frame"]
+        due = [a for a in actions if a["at"] < last]
+        rows = list(map(json.loads, lines))
+        effects = check_requests(due, rows, record["pid"], last, won=record["outcome"] == "win")
+        require(
+            rows[-1]["submitted"] == summary["submitted"] == len(due)
+            and summary["witnessed"] == sum(bool(r["effect"]) for r in effects),
+            "Changed grouped operation count",
+        )
     if "crisis" in summary or is_crisis(record.get("input", {}).get("stage", {}).get("id", "")):
-        plan = json.loads((directory / "plan.json").read_bytes())
         verify_frozen(plan, record["input"])
         require(
             plan.get("crisis")
@@ -302,7 +314,6 @@ def inspect_case(directory: Path, frame=None, unit=None):
         or "standard" in summary
         or "standard" in record.get("input", {}).get("stage", {})
     ):
-        plan = json.loads((directory / "plan.json").read_bytes())
         opening = json.loads(lines[0])["state"]
         observed = standard_observation(plan, record, opening, summary["runtime"])
         require(
@@ -356,16 +367,9 @@ def archive(directory, plan, worker, state, horizon):
     trace = scan(directory / "frames.jsonl", record, terminal=samples[-1])
     last = trace["last"]
     require(last <= horizon, "Observation and event clocks disagree")
-    submissions = [r for r in rows if r["kind"] == "submit"]
-    effects = [r for r in rows if r["kind"] == "effect"]
     due = [a for a in plan["actions"] if a["at"] < last]
-    require(
-        [r["action"] for r in submissions] == due
-        and len(due) == finish["submitted"]
-        and all(r["receipt"]["queued"] for r in submissions)
-        and [(r["at"], r["frame"]) for r in effects] == [(a["at"], a["at"] + 1) for a in due],
-        "Missing request or post-action witness",
-    )
+    require(len(due) == finish["submitted"], "Wrong number of actions")
+    effects = check_requests(due, rows, pid, last, won=record["outcome"] == "win")
     restored = [r["before"] for r in rows if r["kind"] == "restored"]
     require(
         restored == ([plan["resume"]["before"]] if "resume" in plan else []),

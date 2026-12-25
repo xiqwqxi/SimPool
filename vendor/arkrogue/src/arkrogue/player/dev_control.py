@@ -271,7 +271,7 @@ def _header_only_contract() -> bool:
         validator(DEV_CONTRACT).schema, sort_keys=True, separators=(",", ":")
     )
     return hashlib.sha256(normalized.encode()).hexdigest() == (
-        "3aa88cb4887203909e6f9fc2023f8bb891a024118193cf4b6a6df8ffc2db609c"
+        "bbc7598ba72c2b8c2c532fed77706e4d0d1ed4cc2d1a1e251488387f794e534b"
     )
 
 
@@ -515,6 +515,15 @@ class BattleDevClient:
                 )
             time.sleep(poll_interval)
 
+    @staticmethod
+    def _frame_option(request, frame, confirm):
+        if frame is not None:
+            if confirm or type(frame) is not int or not 0 <= frame <= 2147483647:
+                raise ValueError(
+                    "An immediate command requires a held frame without stepping"
+                )
+            request["immediate_frame"] = frame
+
     def deploy(
         self,
         target: str | int,
@@ -524,6 +533,7 @@ class BattleDevClient:
         *,
         confirm: bool = False,
         confirm_frames: int = 2,
+        immediate_frame: int | None = None,
     ) -> dict[str, Any]:
         if type(row) is not int or type(col) is not int:
             raise ValueError("row 与 col 必须为整数")
@@ -531,9 +541,15 @@ class BattleDevClient:
         if norm_dir not in DIRECTIONS:
             raise ValueError(f"direction 必须为 {DIRECTIONS} 之一")
         selector = _target_selector(target, uid_key="card_uid", id_key="char_id")
-        res = self._request(
-            {"cmd": "deploy", **selector, "row": row, "col": col, "direction": norm_dir}
-        )
+        request = {
+            "cmd": "deploy",
+            **selector,
+            "row": row,
+            "col": col,
+            "direction": norm_dir,
+        }
+        self._frame_option(request, immediate_frame, confirm)
+        res = self._request(request)
         if not confirm:
             return res
         step_res = self.step(frames=confirm_frames, wait=True)
@@ -546,9 +562,12 @@ class BattleDevClient:
         *,
         confirm: bool = False,
         confirm_frames: int = 2,
+        immediate_frame: int | None = None,
     ) -> dict[str, Any]:
         selector = _target_selector(unit, uid_key="unit_uid", id_key="char_id")
-        res = self._request({"cmd": "skill", **selector, "extra": str(extra)})
+        request = {"cmd": "skill", **selector, "extra": str(extra)}
+        self._frame_option(request, immediate_frame, confirm)
+        res = self._request(request)
         if not confirm:
             return res
         step_res = self.step(frames=confirm_frames, wait=True)

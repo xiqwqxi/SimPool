@@ -6,6 +6,7 @@ from pathlib import Path
 
 from akmw.contracts.errors import AKMWError
 
+from .deployments import by_frame, check_groups
 from .plans import prepare
 from .runtime import runtime_identity
 from .trace import inspect_case, require
@@ -64,6 +65,7 @@ def read_rejection(path: Path, plan: dict) -> dict:
         )
         frame = first["state"]["frame"]
         session = first["state"]["session"]
+        grouped = {tick for tick, group in by_frame(plan["actions"]).items() if len(group) > 1}
         pending = None
         submitted = 0
         for row in rows[:-1]:
@@ -86,7 +88,7 @@ def read_rejection(path: Path, plan: dict) -> dict:
             elif kind == "submit":
                 require(
                     pending is None
-                    and row["receipt"]["queued"] is True
+                    and (frame in grouped or row["receipt"]["queued"] is True)
                     and row["action"] == plan["actions"][submitted]
                     and row["action"]["at"] == frame,
                     "Invalid submitted prefix",
@@ -96,10 +98,12 @@ def read_rejection(path: Path, plan: dict) -> dict:
             elif kind == "effect":
                 require(
                     pending is not None
-                    and pending == row["at"] == frame - 1
+                    and pending == row["at"] == (frame if pending in grouped else frame - 1)
                     and frame == row["frame"],
                     "Invalid post-action boundary",
                 )
+                if pending in grouped:
+                    state = row["state"]
                 pending = None
             else:
                 require(kind == "step", "Interrupted rejection journal")
@@ -110,6 +114,7 @@ def read_rejection(path: Path, plan: dict) -> dict:
             and frame == last["action"]["at"] < request["horizon"],
             "Rejected action was not reached",
         )
+        check_groups(plan["actions"], rows, worker["pid"], frame, rejection=last["action"])
         if preflight:
             action = last["action"]
             require(

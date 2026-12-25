@@ -40,7 +40,7 @@ with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
 | `plan.seed` | 整数 0 到 2147483646。固定种子只用于复现，不能证明自然出现概率 |
 | `plan.runes` | 普通关卡使用 `[]`。特殊关卡及赛季挑战需要对应的本地数据 |
 | `plan.operators` | 非空编队。参照示例填写 `id`、`phase`、`level`、`potential`、`trust`、`skill_index`、`skill_level`、`mastery` 和 `module`。技能序号从 1 开始，未装备模组填 `null` |
-| `plan.actions` | 按非负整数帧 `at` 严格递增。每项含 `target` 和 `kind`。部署 `deploy` 还需 `row`、`col`、`dir`，朝向 0/1/2/3 依次为上/右/下/左。技能 `skill` 可指定技能 ID 字段 `skill`。撤退用 `retreat` |
+| `plan.actions` | 按非负整数帧 `at` 从小到大排列。相同帧按下文的同帧操作规则执行。每项含 `target` 和 `kind`。部署 `deploy` 还需 `row`、`col`、`dir`，朝向 0/1/2/3 依次为上/右/下/左。技能 `skill` 可指定技能 ID 字段 `skill`。撤退用 `retreat` |
 | `plan.checkpoints` / `observe` | 额外采样帧，二者合并去重，不超过 `horizon` |
 | `horizon` / `stop_when` | 默认上限 11000 帧。可在首次敌人离场、指定单位离场或帧条件命中时提前结束。例中的 `enemy_exit` 不要求实际扣耐久 |
 
@@ -54,6 +54,23 @@ with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
 ```
 
 `.\sim.cmd start` 等价于 `python -m akmw --project-root . sim start`。CLI 默认输出 JSON，`--stream` 逐行输出完整回执和最终摘要，**没有**示例脚本的 `type` 包装。结果文件须为新文件。不要将 stdout 中的普通日志混入 JSONL。
+
+## 同帧操作
+
+使用[完整示例](../examples/same-frame.json)验证这段固定轴。
+
+```json
+[
+  {"at":7, "kind":"deploy", "target":"char_4228_closur", "row":2, "col":4, "dir":3},
+  {"at":7, "kind":"deploy", "target":"token_10066_closur_ourbase", "row":2, "col":1, "dir":1},
+  {"at":7, "kind":"skill", "target":"char_4228_closur", "skill":"skchr_closur_2"}
+]
+```
+
+- 同帧多条指令支持按顺序部署不同目标，末尾可以接一次技能。撤退、连续开技能和动态决策不能混入这一组。帧号不得倒退。
+- 每一步都通过原生暂停操作执行，立即读取状态，再提交下一步。后一条能使用前一步刚生成的卡牌、单位和实际剩余费用。若后续操作被拒，筛选会返回 `rejected` 并保留先前结果，不会把它挪到下一帧，也不会撤销已执行的步骤。
+- 逐条检查 `actions[].receipt.immediate` 为 `true`、`applied_frame` 等于 `at`、`pending_ops` 为 `0`，并检查 `actions[].effect`。单动作帧仍沿用原有排队流程，在下一帧核验效果。`submitted` 统计实际提交数，`witnessed` 统计能从状态变化核实的动作数。
+- 组所在帧的常规观测、停止条件和 `save` 存点位于整组之前。下一帧存点包含整组。实验性 `fork` 允许在公共前缀使用同帧组，回退窗口内仍不支持它。
 
 ## 读结果、停止和恢复
 

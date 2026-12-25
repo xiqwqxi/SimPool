@@ -30,6 +30,12 @@ def origin(ticket, result):
         or result["submitted"] != result["witnessed"]
     ):
         return None
+    if (
+        result["status"] == "rejected"
+        and sum(a["at"] == result["frame"] for a in ticket["task"]["plan"]["actions"]) > 1
+    ):
+        # A rejection may follow a partially applied same-frame sequence.
+        return None
     if result["status"] == "stopped" and result["stop"]["kind"] not in (
         "enemy_exit",
         "unit_left",

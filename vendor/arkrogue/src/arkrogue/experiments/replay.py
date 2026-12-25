@@ -15,7 +15,7 @@ from arkrogue.core.errors import DomainError
 from arkrogue.core.state_access import state_lease
 from arkrogue.player.session_client import BattleSessionClient
 from .checkpoint import checkpoint, state_digest, verify_checkpoint
-from .effects import DIRECTIONS, witness
+from .effects import DIRECTIONS, action_groups, observe_immediate, witness
 from .recalrune import build_recalrune
 from .quiet import live_quiet, quiet_mode
 from .standard import StandardTable, verify_standard
@@ -94,15 +94,20 @@ def freeze_case(app, case, client, table, standard=None, *, selectors=None):
     )
 
 
-def submit(client, action):
+def submit(client, action, *, immediate=False):
     target = action["target"]
+    options = {"immediate_frame": action["at"]} if immediate else {}
     match action["kind"]:
         case "deploy":
             return client.deploy(
-                target, action["row"], action["col"], DIRECTIONS[action["dir"]]
+                target,
+                action["row"],
+                action["col"],
+                DIRECTIONS[action["dir"]],
+                **options,
             )
         case "skill":
-            return client.skill(target)
+            return client.skill(target, **options)
         case "retreat":
             return client.withdraw(target)
         case _:
@@ -181,10 +186,8 @@ def run_case(
                 file=stream,
             )
 
-    requested = [a["at"] for a in case["actions"]]
-    if requested != sorted(set(requested)):
-        raise ValueError("Expect one action per frame, in increasing order")
-    actions = {a["at"]: a for a in case["actions"]}
+    actions = action_groups(case["actions"])
+    requested = list(actions)
     resume = case.get("resume")
     save_at = case.get("save_at")
     focus = {resume["before"]} if resume else set()
@@ -293,8 +296,9 @@ def run_case(
 
                 probe(client, state, rewind, log, submit)
             break
-        if tick in actions:
-            a = actions[tick]
+        group = actions.get(tick, ())
+        immediate = len(group) > 1
+        for a in group:
             try:
                 if a.get("skill") and [
                     u.get("skill_id")
@@ -302,15 +306,18 @@ def run_case(
                     if u["id"] == a["target"]
                 ] != [a["skill"]]:
                     raise ValueError("Equipped skill or target mismatch")
-                result = submit(client, a)
+                result = submit(client, a, immediate=immediate)
             except Exception as error:
                 log("rejected", action=a, error=str(error))
                 print(out.name, "rejected", a, error, flush=True)
                 raise
             log("submit", action=a, receipt=result)
-            if not result.get("queued"):
-                raise RuntimeError(result)
-            pending = (a, result, state)
+            if immediate:
+                state = observe_immediate(client, a, result, state, log)
+            else:
+                if not result.get("queued"):
+                    raise RuntimeError(result)
+                pending = (a, result, state)
             submitted += 1
     elapsed = time.monotonic() - drive
     print(

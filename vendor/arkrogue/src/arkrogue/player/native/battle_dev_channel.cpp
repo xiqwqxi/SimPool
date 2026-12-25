@@ -1,6 +1,7 @@
 #include "battle_dev_channel.h"
 
 #include "battle.h"
+#include "battle_deployment.h"
 #include "battle_diagnostics.h"
 #include "bootstrap.h"
 #include "configuration.h"
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1000,11 +1002,53 @@ struct BattleDevChannel::Impl {
         return reply + "}\n";
     }
 
+    // A dependent group uses the paused UI path from its very first operation.
+    // Never drain, replace, or replay a previously queued request here.
+    std::string SubmitPlayerOp(BattleStartup& battle, il2cpp::Runtime& runtime,
+                               il2cpp::Object* controller, native::MethodId method,
+                               std::span<void*> args, const std::string& rejected,
+                               std::optional<std::uint32_t> immediate_frame) {
+        const auto submit = [&] {
+            if (!UnboxValue<bool>(runtime, runtime.Call(controller, runtime.FindBoundMethod(method), args)))
+                throw CommandFailure("operation_rejected", rejected);
+        };
+        if (!immediate_frame) {
+            submit();
+            return ",\"queued\":true,\"pending_ops\":" + std::to_string(PendingOpsCount(runtime, controller));
+        }
+        const auto session = battle.SessionNumber();
+        const auto held = [&] {
+            return scripted && !step_active && hold_session == session &&
+                battle.SessionNumber() == session && battle.ObservedController() == controller &&
+                battle.State() == BattleStartupState::Running && ControllerPlaying(runtime, controller) &&
+                UnboxValue<bool>(runtime, runtime.Call(controller, "get_isPaused")) &&
+                UnboxValue<std::uint32_t>(runtime, runtime.CallStatic(
+                    "Torappu.Battle", "BattleController", "get_fixedFrameCnt")) == *immediate_frame;
+        };
+        if (!held())
+            throw CommandFailure("invalid_request", "Immediate operation requires the specified held experiment frame");
+        auto* queue = runtime.GetField<il2cpp::Object*>(controller, "m_playerOpQueue");
+        if (!queue || PendingOpsCount(runtime, controller) != 0)
+            throw CommandFailure("pending_operation_exists", "Immediate operation requires an empty player queue");
+        {
+            ImmediateDeployment immediate(runtime, queue);
+            if (immediate.Blocked())
+                throw CommandFailure("pending_operation_exists", "Another operation is already queued");
+            submit();
+        }
+        if (!held() || PendingOpsCount(runtime, controller) != 0)
+            throw CommandFailure("operation_rejected", "Immediate operation did not leave a stable held frame");
+        // The caller checks the operation's visible effect against a fresh state.
+        return ",\"queued\":false,\"pending_ops\":0,\"immediate\":true,\"applied_frame\":" +
+               std::to_string(*immediate_frame);
+    }
+
     std::string HandleDeploy(BattleStartup& battle, il2cpp::Runtime& runtime,
                              std::optional<std::uint32_t> card_uid,
                              const std::optional<std::string>& char_id,
                              std::int32_t row, std::int32_t col,
-                             std::string_view direction_str) {
+                             std::string_view direction_str,
+                             std::optional<std::uint32_t> immediate_frame) {
         auto* controller = RequirePlayingController(battle, runtime);
         if (PendingOpsCount(runtime, controller) != 0) {
             throw CommandFailure("pending_operation_exists",
@@ -1061,14 +1105,9 @@ struct BattleDevChannel::Impl {
         auto uid_arg = actual_uid;
         auto dir_arg = *dir;
         std::array<void*, 3> spawn_args{&uid_arg, &dir_arg, tile};
-        const bool queued = UnboxValue<bool>(
-            runtime, runtime.Call(controller, runtime.FindBoundMethod(native::MethodId::PlayerOpSpawn), spawn_args));
-        if (!queued) {
-            throw CommandFailure("operation_rejected",
-                                 "PlayerOp_Spawn rejected deployment of " + actual_char);
-        }
-        return Header(true, "deploy") +
-            ",\"queued\":true,\"pending_ops\":" + std::to_string(PendingOpsCount(runtime, controller)) +
+        const auto receipt = SubmitPlayerOp(battle, runtime, controller, native::MethodId::PlayerOpSpawn,
+                                            spawn_args, "PlayerOp_Spawn rejected deployment of " + actual_char, immediate_frame);
+        return Header(true, "deploy") + receipt +
             ",\"card_uid\":" + std::to_string(actual_uid) +
             ",\"char_id\":" + QuoteJson(actual_char) +
             ",\"row\":" + std::to_string(row) +
@@ -1079,7 +1118,8 @@ struct BattleDevChannel::Impl {
     std::string HandleSkill(BattleStartup& battle, il2cpp::Runtime& runtime,
                             std::optional<std::uint32_t> unit_uid,
                             const std::optional<std::string>& char_id,
-                            const std::string& extra) {
+                            const std::string& extra,
+                            std::optional<std::uint32_t> immediate_frame) {
         auto* controller = RequirePlayingController(battle, runtime);
         if (UnboxValue<bool>(runtime, runtime.Call(controller, "get_isAutoReplayOn"))) {
             throw CommandFailure("auto_replay_active",
@@ -1099,7 +1139,9 @@ struct BattleDevChannel::Impl {
         std::array<void*, 1> side_args{&side};
         // A scripted skill queues at N and the game checks SP at
         // consumption on N+1. The caller must verify the effect separately.
-        if (!(scripted && hold_session == battle.SessionNumber()) && !UnboxValue<bool>(runtime,
+        // Immediate requests consume now and must pass the current skill check.
+        if ((immediate_frame || !scripted || hold_session != battle.SessionNumber()) &&
+            !UnboxValue<bool>(runtime,
                 runtime.Call(skill, runtime.FindBoundMethod(native::MethodId::SkillIsOpTriggerable), side_args))) {
             throw CommandFailure("skill_not_ready",
                                  "Skill is not triggerable for " + actual_id);
@@ -1108,14 +1150,9 @@ struct BattleDevChannel::Impl {
         RootScope scope(runtime);
         auto* extra_obj = scope.Hold(runtime.NewString(extra));
         std::array<void*, 2> trig_args{unit, extra_obj};
-        const bool queued = UnboxValue<bool>(
-            runtime, runtime.Call(controller, runtime.FindBoundMethod(native::MethodId::PlayerOpTrigSkill), trig_args));
-        if (!queued) {
-            throw CommandFailure("operation_rejected",
-                                 "PlayerOp_TrigSkill rejected for " + actual_id);
-        }
-        return Header(true, "skill") +
-            ",\"queued\":true,\"pending_ops\":" + std::to_string(PendingOpsCount(runtime, controller)) +
+        const auto receipt = SubmitPlayerOp(battle, runtime, controller, native::MethodId::PlayerOpTrigSkill,
+                                            trig_args, "PlayerOp_TrigSkill rejected for " + actual_id, immediate_frame);
+        return Header(true, "skill") + receipt +
             ",\"instance_uid\":" + std::to_string(actual_uid) +
             ",\"char_id\":" + QuoteJson(actual_id) + "}\n";
     }
@@ -1218,6 +1255,15 @@ struct BattleDevChannel::Impl {
                                   req.OptionalDouble("seconds"), req.OptionalUInt64("until_exit"),
                                   req.OptionalString("until_left"), req.OptionalUInt64("await_ms"));
             }
+            std::optional<std::uint32_t> immediate_frame;
+            if (req.Has("immediate_frame")) {
+                const auto frame = req.OptionalUInt64("immediate_frame");
+                if ((cmd_name != "deploy" && cmd_name != "skill") || !frame ||
+                    *frame > (std::numeric_limits<std::uint32_t>::max)()) {
+                    throw CommandFailure("invalid_request", "immediate_frame requires deploy or skill and a uint32 frame");
+                }
+                immediate_frame = static_cast<std::uint32_t>(*frame);
+            }
             if (cmd_name == "deploy") {
                 std::optional<std::uint32_t> card_uid;
                 if (auto val = req.OptionalUInt64("card_uid")) {
@@ -1239,7 +1285,7 @@ struct BattleDevChannel::Impl {
                 }
                 return HandleDeploy(battle, runtime, card_uid, char_id,
                                     static_cast<std::int32_t>(*row),
-                                    static_cast<std::int32_t>(*col), dir);
+                                    static_cast<std::int32_t>(*col), dir, immediate_frame);
             }
             if (cmd_name == "skill") {
                 std::optional<std::uint32_t> unit_uid;
@@ -1251,7 +1297,7 @@ struct BattleDevChannel::Impl {
                 }
                 auto char_id = req.OptionalString("char_id");
                 auto extra = req.OptionalString("extra").value_or(std::string{});
-                return HandleSkill(battle, runtime, unit_uid, char_id, extra);
+                return HandleSkill(battle, runtime, unit_uid, char_id, extra, immediate_frame);
             }
             if (cmd_name == "withdraw") {
                 std::optional<std::uint32_t> unit_uid;

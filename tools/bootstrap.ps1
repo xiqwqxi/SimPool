@@ -2,8 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $pack = Join-Path $root 'runtime.zip'
-$sha = '8316f4eaf8fa62f326b810f7c91fb42ccfb8a75346ba0ccee62e850a1da413ad'
-$asset = 'https://github.com/xiqwqxi/SimPool/releases/download/v0.1.1/SimPool-win-x64.zip'
+$sha = 'd20384e1e206b3659684c518324d6ae0d53ead288c639c03e8b29798e5c6e19f'
+$asset = 'https://github.com/xiqwqxi/SimPool/releases/download/v0.1.2/SimPool-win-x64.zip'
 $ark = Join-Path $root 'vendor\arkrogue'
 $state = Join-Path $ark '.local'
 if (-not [Environment]::Is64BitOperatingSystem) { throw 'Windows x64 required' }

@@ -23,7 +23,7 @@ def _read(file):
     return json.loads(file.read_bytes())
 
 
-def _case(root: Path, *, standard=False, outcome="win", leak=False, suffix=False):
+def _case(root: Path, *, standard=False, outcome="win", leak=False, suffix=False, group=False):
     case = root / "slot-1" / "00-plan-000"
     case.mkdir(parents=True)
     records = root / "records"
@@ -146,9 +146,70 @@ def _case(root: Path, *, standard=False, outcome="win", leak=False, suffix=False
         ),
         dict(kind="finish", record=str(file), submitted=1, drive_seconds=1, outcome=outcome),
     ]
+    if group:
+        skill = dict(kind="skill", at=1, target="char_x", skill="burst")
+        actions.append(skill)
+        journal[2]["receipt"].update(queued=False, immediate=True, applied_frame=1, pending_ops=0)
+        ready = dict(unit, skill_id="burst", in_skill=False, sp=10)
+        active = dict(ready, in_skill=True, sp=0)
+        held = dict(state, frame=1, paused=True, stepping=False, step_batch=64)
+        journal[1]["state"] = held
+        journal[3]["state"]["characters"] = [active]
+        journal[5]["state"]["characters"] = [active]
+        journal[-1]["submitted"] = 2
+        journal[3:5] = [
+            dict(
+                kind="effect",
+                action=action,
+                at=1,
+                frame=1,
+                effect="landed",
+                state=dict(held, characters=[ready]),
+            ),
+            dict(
+                kind="submit",
+                action=skill,
+                receipt=dict(
+                    pid=17,
+                    cmd="skill",
+                    char_id="char_x",
+                    ok=True,
+                    queued=False,
+                    immediate=True,
+                    applied_frame=1,
+                    pending_ops=0,
+                    instance_uid=8,
+                ),
+            ),
+            dict(
+                kind="effect",
+                action=skill,
+                at=1,
+                frame=1,
+                effect="skill_state",
+                state=dict(held, characters=[active]),
+            ),
+            journal[3],
+        ]
     _stream(case / "events.jsonl", journal)
     archive(case, plan, dict(runtime, pid=17), root, 8)
     return case, plan, runtime
+
+
+@pytest.mark.parametrize("standard", [True, False])
+def test_ordinary_group_requires_independent_intermediate_effects(tmp_path, standard):
+    case, plan, runtime = _case(tmp_path, standard=standard, group=True)
+    result = inspect_replay(case, plan, runtime)
+    assert result["submitted"] == result["witnessed"] == 2
+    assert result["clean"] and result["complete"]
+    events = list(map(json.loads, (case / "events.jsonl").read_bytes().splitlines()))
+    events[3]["state"]["characters"][0]["in_skill"] = True
+    _stream(case / "events.jsonl", events)
+    summary = _read(case / "summary.json")
+    summary["sha256"]["events.jsonl"] = sha256(case / "events.jsonl")
+    _dump(case / "summary.json", summary)
+    with pytest.raises(AKMWError):
+        inspect_replay(case, plan, runtime)
 
 
 def _screen(root, case, runtime, *, different=False):

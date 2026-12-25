@@ -4,6 +4,8 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 
 **[下载 Windows x64 便携包](https://github.com/xiqwqxi/SimPool/releases/latest/download/SimPool-win-x64.zip)** · [批量调用与结果字段](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
 
+**升级到 0.1.2** 时请解压到新目录并重新执行 `setup`。本版更换了原生 Player，单独更新脚本无法启用同帧操作。保留旧目录用于复核旧任务。
+
 ## 第一次跑
 
 准备 Windows x64、[Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe) 和兼容的 Windows 游戏客户端（中国大陆版）。建议解压到本地 NTFS 短路径，例如 `D:\SimPool`。便携包包含 Python、驱动、原生组件及对应源码，无需另外安装 Python 或编译器。
@@ -42,6 +44,16 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 - `start` 默认输出摘要。每个新任务使用独立的 `--out`。`--record full` 额外保留帧记录，占用更多磁盘。
 - `won` 是筛选胜局。`--confirm` 在筛选结束后用普通 Player 复跑，复核结果在 `confirmation/index.json`。`confirmed` 表示离线独立复现。游戏版本、种子、批量步进和模式都可能影响结果，实机复现仍需验证。
 - 常用入口有 `.\sim.cmd start --help`、`.\sim.cmd sim --help` 和 `.\sim.cmd arkrogue --help`。相对路径以 `sim.cmd` 所在目录为准。
+
+## 同帧部署
+
+将多条部署的 `at` 写成同一帧，执行顺序就是数组顺序。末尾可以再接一次已就绪的技能。下面的[第 7 帧示例](examples/same-frame.json)会先部署角色，再放置刚解锁的装置，最后开启技能。编队中的第二名角色提供初始技力。
+
+```powershell
+.\sim.cmd start examples/same-frame.json --out runs/held --horizon 18 --stream
+```
+
+在已验证的客户端上，这个短测试会在第 18 帧主动停止，`status` 为 `horizon`。查看 `actions` 中的三条回执，`applied_frame` 均应为 `7`，`effect` 依次为 `landed`、`landed` 和 `skill_state`。详见[同帧操作规则](docs/API.md#同帧操作)。
 
 ## 并行、提前停止和恢复
 

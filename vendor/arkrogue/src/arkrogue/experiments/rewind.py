@@ -3,7 +3,7 @@
 import time
 
 from .checkpoint import digest, state_digest
-from .effects import witness
+from .effects import action_groups, witness
 
 
 def branches(cases, at, through):
@@ -14,9 +14,9 @@ def branches(cases, at, through):
     for case in cases:
         if "resume" in case or "save_at" in case:
             raise ValueError("Cannot combine replay and live checkpoints")
-        ticks = [a["at"] for a in case["actions"]]
-        if ticks != sorted(set(ticks)):
-            raise ValueError("Expected unique increasing actions")
+        groups = action_groups(case["actions"])
+        if any(at <= t < through and len(group) > 1 for t, group in groups.items()):
+            raise ValueError("Same-frame deployments must precede the rewind window")
         common = {k: case[k] for k in ("seed", "stage", "runes", "operators")}
         if "crisis" in case:
             common["crisis"] = case["crisis"]

@@ -9,7 +9,7 @@ from arkrogue.core.battle_wire import encode_battle_input
 from arkrogue.player.dev_control import DevCommandError
 from arkrogue.player.session_client import BattleSessionClient
 
-from .effects import witness
+from .effects import action_groups, observe_immediate, witness
 from .replay import submit, wait_ready
 from .standard import verify_standard
 
@@ -34,7 +34,7 @@ REJECTIONS = frozenset(
 )
 
 
-def attempt(client, action, state):
+def attempt(client, action, state, *, immediate=False):
     if action.get("skill") and [
         unit["skill_id"]
         for unit in state["characters"]
@@ -53,7 +53,7 @@ def attempt(client, action, state):
             if receipt.get("instance_uid") != uid:
                 raise RuntimeError("Withdrawal instance mismatch")
         else:
-            receipt = submit(client, action)
+            receipt = submit(client, action, immediate=immediate)
     except DevCommandError as exc:
         response = exc.response
         if (
@@ -66,7 +66,8 @@ def attempt(client, action, state):
         ):
             raise
         return None, {"code": exc.code, "message": exc.message}
-    if receipt.get("queued") is not True or receipt["pid"] != state["pid"]:
+    expected_queued = not immediate
+    if receipt.get("queued") is not expected_queued or receipt["pid"] != state["pid"]:
         raise RuntimeError("Uncertain operation receipt")
     return receipt, None
 
@@ -94,10 +95,10 @@ def check_state(state, pid, session, plan, batch):
 def drive(
     client, state, task, batch, log, decide, *, reply_state=False, selective=False
 ):
-    """Keep every action and its next-frame witness. Never poll for a logical stop."""
+    """Observe each held action immediately and each queued action on the next frame."""
     plan = task["plan"]
     horizon = task["horizon"]
-    actions = {a["at"]: a for a in plan["actions"]}
+    actions = action_groups(plan["actions"])
     decisions = set(task["decide_at"])
     gates = task["stop_when"]
     guards = {}
@@ -163,7 +164,7 @@ def drive(
             break
         if state["frame"] != tick:
             raise RuntimeError("Early pause without a native screening event")
-        action = actions.get(tick)
+        group = actions.get(tick, ())
         if tick in decisions:
             decision = decide(state)
             log("decision", at=tick, decision=decision)
@@ -171,20 +172,25 @@ def drive(
                 stop = {"at": tick, **decision["stop"]}
                 break
             if "action" in decision:
-                if action or tick not in task["decide_at"]:
+                if group or tick not in task["decide_at"]:
                     raise RuntimeError("Conflicting decision")
-                action = decision["action"]
+                group = (decision["action"],)
         if tick == horizon:
             stop = {"kind": "horizon", "at": tick}
             break
-        if action is not None:
-            receipt, error = attempt(client, action, state)
+        immediate = len(group) > 1
+        for action in group:
+            receipt, error = attempt(client, action, state, immediate=immediate)
             if error:
                 stop = {"kind": "rejected", "at": tick, "action": action, **error}
                 log("rejected", action=action, error=error)
-                break
+                return state, stop
             log("submit", action=action, receipt=receipt)
-            pending = action, receipt, state
+            if immediate:
+                state = observe_immediate(client, action, receipt, state, log)
+                check_state(state, pid, session, plan, batch)
+            else:
+                pending = action, receipt, state
     return state, stop
 
 

@@ -12,6 +12,7 @@ from akmw.contracts.errors import AKMWError
 from akmw.infra.paths import within
 
 from .comparison import digest_rows, frame_digests
+from .deployments import check_requests
 from .plans import check_stages, prepare
 from .quiet import quiet_mode
 from .runtime import RUNTIME_KEYS, runtime_identity, sha256, write
@@ -266,13 +267,9 @@ def review(directory, slot, worker, plans, at, through, references=None, *, cont
         ),
         "Sampled a different prefix or session",
     )
+    effects = check_requests(prefix, rows, pid, at)
     require(
-        [r["action"] for r in entries("submit")] == prefix
-        and all(r["receipt"]["queued"] for r in entries("submit"))
-        and len(prefix) == rows[-1]["submitted"]
-        and all(r["effect"] for r in entries("effect"))
-        and [(r["at"], r["frame"]) for r in entries("effect")]
-        == [(a["at"], a["at"] + 1) for a in prefix],
+        len(prefix) == rows[-1]["submitted"] and all(r["effect"] for r in effects),
         "Unverified operation in common prefix",
     )
     for row in saves + restores + entries("lab_release"):
@@ -425,6 +422,12 @@ def _check_plans(plans, at, through, references, *, preflight=False, controls=No
     for i, plan in enumerate(plans):
         if _inputs(plan, at) != _inputs(plans[0], at):
             raise AKMWError("SNAPSHOT_INCOMPATIBLE", "All plans must have the same prefix")
+        arm = [a["at"] for a in plan["actions"] if at <= a["at"] < through]
+        if len(set(arm)) != len(arm):
+            raise AKMWError(
+                "SNAPSHOT_INCOMPATIBLE",
+                "Shared deployment frames must be outside the live rewind interval",
+            )
         if references:
             ref = references[i]
             if ref not in inputs:

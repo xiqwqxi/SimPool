@@ -9,6 +9,7 @@ from uuid import uuid4
 from akmw.infra.paths import within
 
 from ..crisis import receipt as crisis_receipt
+from ..deployments import by_frame, check_groups, check_steps
 from ..runtime import sha256
 from ..trace import require, scan, standard_observation
 from .spec import frame_gate
@@ -46,13 +47,19 @@ def _journal(rows, task, record, worker, *, summary=False):
         require(state["frame"] == 0, "Missed frame zero")
     require(state["is_playing"] and end["outcome"] == record["outcome"], "Invalid screen identity")
     events = rows[1:-1]
-    times = [a["at"] for a in plan["actions"]]
-    scripted = {a["at"]: a for a in plan["actions"]}
+    scripted = by_frame(plan["actions"])
     rules = {g["at"] for g in task["stop_when"] if g["on"] == "frame"}
     policy = set(task["decide_at"])
     horizon = task["horizon"]
-    ticks = {*times, *policy, *rules, *plan["checkpoints"], horizon, *range(18000, horizon, 18000)}
-    ticks.update(t + 1 for t in times)
+    ticks = {
+        *scripted,
+        *policy,
+        *rules,
+        *plan["checkpoints"],
+        horizon,
+        *range(18000, horizon, 18000),
+    }
+    ticks.update(t + 1 for t in scripted)
     probes = {t + 1 for t in policy} - ticks
     ticks.update(probes)
     selective = summary and worker.get("selective_witness") is True
@@ -69,7 +76,8 @@ def _journal(rows, task, record, worker, *, summary=False):
     require(state["frame"] <= ticks[0], "Missed screening opening")
     samples = []
     actions = []
-    executed = None
+    pending = None
+    rejection = None
     pos = 0
 
     def take(kind):
@@ -80,7 +88,7 @@ def _journal(rows, task, record, worker, *, summary=False):
         return row
 
     for tick in ticks:
-        if selective and tick in probes and executed is None:
+        if selective and tick in probes and pending is None:
             continue
         sample = take("sample")
         state = sample["state"]
@@ -88,15 +96,16 @@ def _journal(rows, task, record, worker, *, summary=False):
         require(
             sample["target"] == tick and state["frame"] == min(tick, final), "Screen tick mismatch"
         )
-        if executed is not None:
+        if pending is not None:
+            executed = pending["action"]
             effect = take("effect")
             require(
                 (effect["at"], effect["frame"]) == (executed["at"], executed["at"] + 1)
                 and state["frame"] == effect["frame"],
                 "Missing adjacent-frame witness",
             )
-            actions[-1]["effect"] = effect["effect"]
-            executed = None
+            pending["effect"] = effect["effect"]
+            pending = None
         if state["frame"] == tick and (tick in plan["checkpoints"] or tick in policy):
             samples.append(state)
         if not state["is_playing"]:
@@ -106,7 +115,7 @@ def _journal(rows, task, record, worker, *, summary=False):
             require(stop and stop["kind"] == reason, "Native screen guard mismatch")
             break
         require(state["frame"] == tick, "Unexplained short step")
-        action = scripted.get(tick)
+        group = scripted.get(tick, ())
         if tick in policy or tick in rules:
             row = take("decision")
             require(row["at"] == tick, "Unexpected decision clock")
@@ -119,34 +128,59 @@ def _journal(rows, task, record, worker, *, summary=False):
                 break
             if "action" in decision:
                 action = decision["action"]
-                require(action["at"] == tick and tick in policy, "Unexpected policy action")
+                require(
+                    not group and action["at"] == tick and tick in policy,
+                    "Unexpected policy action",
+                )
+                group = (action,)
         if tick == horizon:
             require(stop == {"kind": "horizon", "at": tick}, "Missing horizon stop")
             break
-        if action is not None:
-            if stop and stop["kind"] == "rejected" and stop["at"] == tick:
+        rejecting = stop and stop["kind"] == "rejected" and stop["at"] == tick
+        for action in group:
+            if rejecting and pos < len(events) and events[pos]["kind"] == "rejected":
                 reject = take("rejected")
                 require(
                     reject["action"] == action == stop["action"]
                     and reject["error"]["code"] == stop["code"],
                     "Wrong rejection receipt",
                 )
+                rejection = action
                 break
             row = take("submit")
             receipt = row["receipt"]
             require(
                 row["action"] == action
                 and receipt["pid"] == record["pid"]
-                and receipt["queued"] is True
+                and (len(group) > 1 or receipt["queued"] is True)
                 and receipt["char_id"] == action["target"],
                 "Unexpected screen action",
             )
-            executed = action
-            actions.append(dict(action=action, receipt=receipt))
+            step = dict(action=action, receipt=receipt, effect=None)
+            actions.append(step)
+            if len(group) == 1:
+                pending = step
+            else:
+                event = take("effect")
+                step["effect"] = event["effect"]
+                state = event["state"]
+                _state(state, record, worker, plan)
+        if rejecting:
+            require(rejection is not None, "Missing rejection receipt")
+            break
     require(
-        pos == len(events) and executed is None and state["frame"] == final,
+        pos == len(events) and not pending and state["frame"] == final,
         "Incomplete screen journal",
     )
+    if len(scripted) != len(plan["actions"]):
+        check_groups(
+            plan["actions"],
+            rows,
+            record["pid"],
+            final,
+            rejection=rejection,
+            won=record["outcome"] == "win",
+        )
     return state, actions, samples
 
 
@@ -343,6 +377,22 @@ def verify_summary(path, info, ticket, entry, executions):
         return
     plan = ticket["task"]["plan"]
     trace = entry["trace"]
+    if entry["status"] != "missed_opening":
+        for tick, group in by_frame(plan["actions"]).items():
+            if len(group) < 2:
+                continue
+            steps = [s for s in entry["actions"] if s["action"]["at"] == tick]
+            rejected = tick == entry["frame"] and entry["status"] == "rejected"
+            if tick >= entry["frame"] and not rejected:
+                require(not steps, "Deployment beyond terminal frame")
+                continue
+            check_steps(
+                group,
+                steps,
+                entry["worker"]["pid"],
+                rejected=entry["stop"]["action"] if rejected else None,
+                won=entry["outcome"] == "win",
+            )
     require(
         entry.get("crisis") == (crisis_receipt(plan["crisis"]) if plan.get("crisis") else None),
         "Changed crisis selection",

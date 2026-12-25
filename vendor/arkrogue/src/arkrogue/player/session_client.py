@@ -76,11 +76,11 @@ class BattleSessionClient:
     def step(self, **options):
         return self.battle.step(**options)
 
-    def deploy(self, target, row, col, direction):
-        return self.battle.deploy(target, row, col, direction)
+    def deploy(self, target, row, col, direction, **options):
+        return self.battle.deploy(target, row, col, direction, **options)
 
-    def skill(self, target):
-        return self.battle.skill(target)
+    def skill(self, target, **options):
+        return self.battle.skill(target, **options)
 
     def withdraw(self, target):
         return self.battle.withdraw(target)

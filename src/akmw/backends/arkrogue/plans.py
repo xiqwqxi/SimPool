@@ -58,9 +58,26 @@ class Plan(Strict):
                 raise ValueError("RecalRune plans require the selected runes")
         elif self.runes or self.stage.startswith("level_"):
             raise ValueError("Standard plans require a StageDB id and no RecalRune effects")
-        times = [a.at for a in self.actions]
-        if times != sorted(set(times)) or len(self.runes) != len(set(self.runes)):
-            raise ValueError("duplicate rune or non-increasing request frame")
+        if len(self.runes) != len(set(self.runes)):
+            raise ValueError("duplicate rune")
+        previous = None
+        targets = set()
+        for action in self.actions:
+            if previous is None or action.at > previous.at:
+                targets.clear()
+            elif action.at < previous.at:
+                raise ValueError("request frames must be ordered")
+            elif (
+                previous.kind != "deploy"
+                or action.kind == "retreat"
+                or action.kind == "deploy"
+                and action.target in targets
+            ):
+                raise ValueError(
+                    "shared frames require distinct deployments then an optional skill"
+                )
+            targets.add(action.target)
+            previous = action
         return self
 
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akmw-simpool"
-version = "0.1.1"
+version = "0.1.2"
 description = "Offline battle screening, control and replay with ArkRogue"
 license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE"]
