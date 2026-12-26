@@ -86,7 +86,19 @@ class StandardTable:
         return result
 
 
-def verify_standard(stage, receipt, *, client_clock=False):
+def verify_clock(startup, *, client_clock=False, rewind=False):
+    """Only the normal experiment process aligns its standard battles."""
+    lines = startup.splitlines()
+    aligned = "experiment_aligned_clock_v1" in lines
+    if (
+        client_clock != ("experiment_client_clock_v1" in lines)
+        or aligned != (not client_clock and not rewind)
+    ):
+        raise RuntimeError("Unconfirmed experiment clock mode")
+    return aligned
+
+
+def verify_standard(stage, receipt, *, client_clock=False, aligned_clock=False):
     group = stage["standard"]["diff_group"]
     final = 2 if stage["difficulty"] == 2 else {0: 1, 1: 4, 2: 1, 4: 2, 7: 1}[group]
     expected = dict(
@@ -101,6 +113,8 @@ def verify_standard(stage, receipt, *, client_clock=False):
     )
     if (
         not receipt
+        or (aligned_clock and client_clock)
+        or receipt.get("aligned_clock", False) is not aligned_clock
         or receipt.get("client_clock", False) is not client_clock
         or receipt.get("deterministic") is not expected["deterministic"]
         or any(receipt.get(k) != v for k, v in expected.items())

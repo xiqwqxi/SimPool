@@ -400,6 +400,8 @@ def review(directory, slot, worker, plans, at, through, references=None, *, cont
             item["runtime_mismatches"] = [
                 k for k in runtime if k not in item["runtime_missing"] and runtime[k] != version[k]
             ]
+            if version.get("aligned_clock") and not runtime.get("aligned_clock"):
+                item["runtime_mismatches"].append("aligned_clock")
             item["reference_prefix"] = _window_diff(common, comparison, -1, at)
             item["reference_suffix"] = _window_diff(hashes[-1], comparison, at, through)
         reports.append(item)
@@ -547,6 +549,8 @@ def verify_fork(path, references, *, screen_job=None):
         meta["plans"]
         and meta["plans"] == [f"plan-{i:03}" for i in range(len(meta["plans"]))]
         and meta["pid"] == archived["pid"]
+        and meta.get("aligned_clock", False) is False
+        and "experiment_aligned_clock_v1" not in startup.splitlines()
         and quiet_mode(startup, meta["pid"], legacy=True) is not None,
         "Trial identity mismatch",
     )

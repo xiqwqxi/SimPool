@@ -28,6 +28,10 @@ def runtime_identity(metadata, *, standard=False):
         elif key.endswith("_sha256") and not re.fullmatch("[0-9a-f]{64}", value):
             value = None
         result[key] = value
+    # This process capability affects only standard battles. Legacy archives
+    # and the isolated rewind lab use the original deterministic clock.
+    if standard and isinstance(metadata, dict) and metadata.get("aligned_clock") is True:
+        result["aligned_clock"] = True
     return result
 
 
@@ -177,6 +181,8 @@ class Installation(BaseModel):
         if (
             meta["player_sha256"] != self.player_sha256
             or meta.get("action_timing") != "held"
+            or meta.get("aligned_clock") is not (rewind_through is None)
+            or meta["aligned_clock"] != ("experiment_aligned_clock_v1" in startup.splitlines())
             or (
                 "stage_table_sha256" in meta
                 and meta["stage_table_sha256"] != sha256(self.table.with_name("stage_table.json"))

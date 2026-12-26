@@ -249,6 +249,8 @@ def compare_replay(case: Path, inspected: dict, job_path: Path, row: dict) -> di
     )
     same_timing = row["worker"].get("action_timing") == inspected.get("action_timing")
     version = runtime_identity(row["worker"], standard=not plan["runes"])
+    aligned = version.get("aligned_clock", False)
+    replay_aligned = inspected["runtime"].get("aligned_clock", False)
     changed = first = through = inputs = None
     if mode == "full":
         _require(
@@ -283,6 +285,7 @@ def compare_replay(case: Path, inspected: dict, job_path: Path, row: dict) -> di
             else {}
         ),
         runtime_match=version == inspected["runtime"],
+        **({"clock_match": aligned == replay_aligned} if aligned or replay_aligned else {}),
         snapshot_match=snapshot,
         input_match=inputs,
         terminal_match=terminal,
@@ -293,6 +296,7 @@ def compare_replay(case: Path, inspected: dict, job_path: Path, row: dict) -> di
         matches=identity
         and actions
         and same_timing
+        and aligned == replay_aligned
         and snapshot
         and terminal
         and inputs is not False

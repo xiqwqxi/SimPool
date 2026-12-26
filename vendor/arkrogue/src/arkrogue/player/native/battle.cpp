@@ -1716,6 +1716,10 @@ end)
     // bounded opening step so Unity cannot spend a long frame on coroutines.
     const bool fast_screen = result_only && GetEnvironmentVariableW(L"ARKROGUE_SCREEN_FAST", nullptr, 0);
     const bool client_clock = fast_screen && GetEnvironmentVariableW(L"ARKROGUE_CLIENT_CLOCK", nullptr, 0);
+    bool AlignedClock() const noexcept {
+        return result_only && !client_clock && configuration.standard_group && !configuration.axis &&
+               !GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0);
+    }
     bool presenting = false;
     float saved_capture_delta = 0.0f;
 
@@ -1801,12 +1805,7 @@ end)
         if (PoseScheduler() != value) throw std::runtime_error("Screen pose scheduler mismatch");
     }
 
-    void EnterEventPoses() {
-        if (!screen_pose::Eligible(configuration.stage_id, fast_screen, screen_clock,
-                                  configuration.axis.has_value(), events.Scouting(),
-                                  GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0) != 0,
-                                  pose_hook && ScreenEventPosesRequested())) return;
-        if (event_poses) throw std::runtime_error("Overlapping event pose screens");
+    void ValidatePoseMetadata() {
         auto* fp = Type("Torappu", "FP", "Torappu.Common");
         auto* animator = Type("Torappu.Battle", "SpineAnimator");
         auto* baker = Type("Torappu.Battle", "BakeMuzzleController");
@@ -1819,6 +1818,19 @@ end)
             Enum("Spine.Unity", "UpdateMode", "FullUpdate", "spine-unity") != screen_pose::full ||
             Enum("Spine.Unity", "UpdateMode", "OnlyEventTimelines", "spine-unity") != screen_pose::events)
             throw std::runtime_error("Unexpected screen pose metadata");
+    }
+
+    void EnterEventPoses() {
+        if (AlignedClock()) {
+            ValidatePoseMetadata();
+            return;
+        }
+        if (!screen_pose::Eligible(configuration.stage_id, fast_screen, screen_clock,
+                                  configuration.axis.has_value(), events.Scouting(),
+                                  GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0) != 0,
+                                  pose_hook && ScreenEventPosesRequested())) return;
+        if (event_poses) throw std::runtime_error("Overlapping event pose screens");
+        ValidatePoseMetadata();
         saved_pose_scheduler = PoseScheduler();
         if (saved_pose_scheduler) {
             try { SetPoseScheduler(false); }

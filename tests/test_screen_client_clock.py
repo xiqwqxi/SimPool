@@ -1,5 +1,6 @@
 """The full Unity loop has a distinct queue, Player and evidence identity."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from akmw.application.confirmation import confirm_wins
 from akmw.backends.arkrogue import ArkRogueEvaluator, SimPool, screen
 from akmw.backends.arkrogue.rewind import _screen_controls
+from akmw.backends.arkrogue.runtime import write
 from akmw.backends.arkrogue.screen import spec, worker
 from akmw.backends.arkrogue.trace import standard_observation
 from akmw.cli.main import parser
@@ -36,6 +38,7 @@ def test_client_clock_submission_and_recovery(pool):
     other = dict(PLAN, stage="level_recalrune_01-01", runes=["r"])
     job = pool.submit([PLAN, other], out="check", client_clock=True)
     assert job.info["client_clock"] is job.info["fast_opening"] is True
+    assert job.info["aligned_clock"] is False
     assert job.info["batch"] == 1
     assert job.request("0")["plan"]["stage"] == PLAN["stage"]
     assert job.result("1")["status"] == "invalid"
@@ -51,6 +54,114 @@ def test_client_clock_submission_and_recovery(pool):
     with pytest.raises(ValueError, match="Client clock"):
         _screen_controls(job, ["0"])
     assert pool.submit([PLAN], out="ordinary").info["batch"] == 256
+
+
+@pytest.mark.parametrize(("fast", "batch"), [(True, 256), (False, 64)])
+def test_default_clock_handles_mixed_jobs_and_confirmation(pool, fast, batch):
+    special = dict(PLAN, stage="level_recalrune_01-01", runes=["r"])
+    job = pool.submit([PLAN, special], fast_opening=fast, out="mix", confirm=True)
+    assert job.info["aligned_clock"] and not job.info["client_clock"]
+    assert job.info["batch"] == batch
+    assert job.status()["counts"] == {"pending": 2}
+    assert pool.resume("mix", confirm=True).info == job.info
+    current = dict(RUNTIME, pid=1, batch=batch, fast_opening=fast, muted=True, aligned_clock=True)
+    worker.verify_identity(current, job.info)
+    with pytest.raises(AKMWError, match="aligned clock"):
+        worker.verify_identity(dict(current, aligned_clock=False), job.info)
+    assert standard_observation(special, {}, {}, current) is None
+    with pytest.raises(AKMWError, match="Unexpected standard"):
+        standard_observation(special, {"standard": {}}, {}, current)
+
+
+@pytest.mark.parametrize("fields", [{}, {"aligned_clock": False}])
+def test_legacy_jobs_remain_readable_without_mixing_clocks(pool, monkeypatch, fields):
+    job = pool.submit([PLAN], out="legacy")
+    settings = {k: v for k, v in job.info.items() if k != "aligned_clock"}
+    old = screen.ScreenJob(job.ledger, dict(settings, **fields))
+    identity = dict(RUNTIME, pid=9, batch=256, fast_opening=True, muted=True)
+    worker.verify_identity(identity, old.info)
+    monkeypatch.setattr(screen.ScreenJob, "open", lambda *args: old)
+    with pytest.raises(AKMWError, match="original Player"):
+        pool.resume("legacy")
+
+
+def test_native_process_clock_and_standard_receipt(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "vendor/arkrogue/src"))
+    from arkrogue.experiments.standard import verify_clock, verify_standard
+
+    aligned = "experiment_aligned_clock_v1\n"
+    client = "experiment_client_clock_v1\n"
+    assert verify_clock(aligned) is True
+    assert verify_clock(client, client_clock=True) is False
+    assert verify_clock("", rewind=True) is False
+    for log, options in (
+        ("", {}),
+        (client, {}),
+        (aligned, {"rewind": True}),
+        (aligned + client, {"client_clock": True}),
+    ):
+        with pytest.raises(RuntimeError, match="clock"):
+            verify_clock(log, **options)
+    stage = dict(id="a", level_id="l", standard={"diff_group": 0}, difficulty=1)
+    receipt = dict(
+        stage_id="a",
+        level_id="l",
+        diff_group=0,
+        difficulty=1,
+        final_difficulty=1,
+        mode="DEFAULT",
+        game_tag="default",
+        aligned_clock=True,
+        deterministic=True,
+    )
+    verify_standard(stage, receipt, aligned_clock=True)
+    for change in (dict(aligned_clock=False), dict(client_clock=True), dict(deterministic=False)):
+        with pytest.raises(RuntimeError):
+            verify_standard(stage, dict(receipt, **change), aligned_clock=True)
+    with pytest.raises(RuntimeError):
+        verify_standard(stage, receipt)
+
+
+def test_summary_cannot_drop_aligned_clock_or_determinism(pool):
+    job = pool.submit([PLAN], out="small")
+    ticket = job.ledger.claim(1, "a" * 32)
+    work = screen.folder(job.path, ticket)
+    execution = job.path / "workers" / ticket["worker"]
+    work.mkdir(parents=True)
+    execution.mkdir(parents=True)
+    identity = dict(RUNTIME, pid=7, muted=True, batch=256, fast_opening=True, aligned_clock=True)
+    write(execution / "execution.json", identity)
+    common = dict(worker=identity, seconds=1, sha256={})
+    write(
+        work / "done.json",
+        dict(
+            common,
+            schema=worker.PROTOCOL,
+            token=ticket["token"],
+            digest=ticket["digest"],
+            record="player-7-8-1.json",
+        ),
+    )
+    entry = dict(
+        common,
+        stage=PLAN["stage"],
+        seed=PLAN["seed"],
+        session=1,
+        status="won",
+        outcome="win",
+        stop=None,
+        frame=1,
+        actions=[],
+        submitted=0,
+        witnessed=0,
+        trace=dict(first=0, last=1, counts=dict(frame=2)),
+        standard=dict(aligned_clock=True, deterministic=True),
+    )
+    screen.verify_summary(job.path, job.info, ticket, entry, {})
+    for key in ("aligned_clock", "deterministic"):
+        altered = dict(entry, standard={k: v for k, v in entry["standard"].items() if k != key})
+        with pytest.raises(AKMWError, match="clock"):
+            screen.verify_summary(job.path, job.info, ticket, altered, {})
 
 
 def test_reject_conflicting_clock_options_before_creating_queue(pool):

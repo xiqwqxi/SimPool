@@ -46,6 +46,7 @@ def _ordinary_identity(install):
     material = versions["installed"][versions["active"]]
     return dict(
         player_sha256=install.player_sha256,
+        aligned_clock=True,
         material=material["material_version"],
         table_sha256=sha256(install.table),
         stage_table_sha256=sha256(install.table.with_name("stage_table.json")),

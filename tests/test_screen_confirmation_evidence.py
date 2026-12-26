@@ -24,7 +24,15 @@ def _read(file):
 
 
 def _case(
-    root: Path, *, standard=False, outcome="win", leak=False, suffix=False, group=False, held=False
+    root: Path,
+    *,
+    standard=False,
+    outcome="win",
+    leak=False,
+    suffix=False,
+    group=False,
+    held=False,
+    aligned=False,
 ):
     case = root / "slot-1" / "00-plan-000"
     case.mkdir(parents=True)
@@ -149,6 +157,11 @@ def _case(
         dict(kind="finish", record=str(file), submitted=1, drive_seconds=1, outcome=outcome),
     ]
     worker = dict(runtime, pid=17)
+    if aligned:
+        worker["aligned_clock"] = True
+        if standard:
+            runtime["aligned_clock"] = record["standard"]["aligned_clock"] = True
+            _dump(file, record)
     if held:
         journal[0]["action_timing"] = worker["action_timing"] = "held"
         journal[1]["state"].update(paused=True, stepping=False, step_batch=64)
@@ -259,6 +272,29 @@ def _screen(root, case, runtime, *, different=False):
         actions=[dict(action=p["actions"][0], effect="landed")],
         sha256={file.name: sha256(file) for file in path.iterdir()},
     )
+
+
+@pytest.mark.parametrize("standard", [True, False])
+def test_aligned_replay_binds_clock_only_for_standard_stages(tmp_path, standard):
+    case, plan, runtime = _case(tmp_path, standard=standard, aligned=True)
+    result = inspect_replay(case, plan, runtime)
+    assert result["runtime"].get("aligned_clock", False) is standard
+    row = _screen(tmp_path, case, runtime)
+    row["life"] = result["life"]
+    for mode in ("full", "summary"):
+        if mode == "summary":
+            del row["directory"]
+        row["worker"]["aligned_clock"] = True
+        comparison = compare_replay(case, result, tmp_path, row)
+        assert comparison["matches"] and comparison["runtime_match"]
+        del row["worker"]["aligned_clock"]
+        comparison = compare_replay(case, result, tmp_path, row)
+        assert comparison["matches"] is not standard
+        if standard:
+            assert not comparison["clock_match"] and not comparison["runtime_match"]
+    if standard:
+        with pytest.raises(ValueError, match="runtime"):
+            inspect_replay(case, plan, dict(runtime, aligned_clock=False))
 
 
 @pytest.mark.parametrize("standard", [True, False])

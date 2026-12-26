@@ -28,7 +28,9 @@ Pop-Location
 
 ## 更新原生 Player
 
-0.1.4 单独发布 `ArkRoguePlayer.exe`，沿用已固定的 Python 依赖。同步更新 `tools/bootstrap.ps1` 的 `$playerAsset` 地址和 `tools/runtime.lock.json` 的 Player 摘要。首次安装时会先校验依赖归档，再替换旧程序并核对新程序的摘要。测试本地编译产物时可将它放在 `sim.cmd` 旁，在新目录运行 `setup` 和 `doctor`。
+0.1.5 单独发布 `ArkRoguePlayer.exe`，沿用 0.1.2 归档里的 Python 环境和依赖。同步更新 `tools/bootstrap.ps1` 的 `$playerAsset` 地址和 `tools/runtime.lock.json` 的 Player 摘要。首次安装时会先校验依赖归档，再替换旧程序并核对新程序的摘要。测试本地编译产物时可将它放在 `sim.cmd` 旁，在新目录运行 `setup` 和 `doctor`。
+
+普通关筛选和独立复核进程应在启动日志中写入 `experiment_aligned_clock_v1`，单局回执应包含 `standard.aligned_clock=true` 和 `standard.deterministic=true`。单步对照和回退实验不启用该时钟。切换原生程序或驱动后，请在新任务中按[时钟说明](API.md#普通关默认时钟)核对各模式。
 
 ## 可选的依赖重建
 

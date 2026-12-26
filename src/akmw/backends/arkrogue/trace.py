@@ -14,7 +14,7 @@ from akmw.contracts.errors import AKMWError
 from .crisis import is_crisis, verify_frozen
 from .crisis import receipt as crisis_receipt
 from .deployments import by_frame, check_requests, held_actions
-from .runtime import sha256, write
+from .runtime import runtime_identity, sha256, write
 
 
 def require(ok, reason):
@@ -217,7 +217,13 @@ def scan(path, record, *, frame=None, unit=None, scout=False, terminal=None, scr
 def standard_observation(plan, record, opening, worker):
     """Bind the StageDB readback to the plan, table and live opening, not just the map."""
     client_clock = worker.get("client_clock", False)
-    require(type(client_clock) is bool, "Invalid worker clock")
+    aligned_clock = worker.get("aligned_clock", False)
+    require(
+        type(client_clock) is bool
+        and type(aligned_clock) is bool
+        and not (client_clock and aligned_clock),
+        "Invalid worker clock",
+    )
     if plan.get("runes") != []:
         require(not client_clock, "Client clock requires a standard stage")
         require("standard" not in record, "Unexpected standard-mode receipt")
@@ -239,6 +245,7 @@ def standard_observation(plan, record, opening, worker):
         and receipt.get("game_tag") == "default"
         and receipt.get("deterministic") is (not client_clock)
         and receipt.get("client_clock", False) is client_clock
+        and receipt.get("aligned_clock", False) is aligned_clock
         and (not client_clock or (worker.get("batch") == 1 and worker.get("fast_opening") is True))
         and group in (0, 1, 2, 4, 7)
         and group == receipt.get("diff_group")
@@ -393,7 +400,7 @@ def archive(directory, plan, worker, state, horizon):
         files.append("checkpoint.json")
     summary = dict(
         schema="akmw-arkrogue-case/1",
-        runtime={k: worker[k] for k in ("player_sha256", "material", "table_sha256")},
+        runtime=runtime_identity(worker, standard=not plan["runes"]),
         backend="arkrogue",
         pid=pid,
         session=session,
@@ -420,6 +427,5 @@ def archive(directory, plan, worker, state, horizon):
         summary["crisis"] = crisis_receipt(plan["crisis"])
     if standard is not None:
         summary["standard"] = standard
-        summary["runtime"]["stage_table_sha256"] = standard["table_sha256"]
     write(directory / "summary.json", summary)
     return summary

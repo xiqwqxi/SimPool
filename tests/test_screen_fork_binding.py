@@ -158,6 +158,13 @@ def test_same_build_passes_with_matching_control_and_independent_trace(pair, cap
     assert all(r["reference_runtime"] == VERSION for r in result["branches"])
 
 
+def test_rewind_session_cannot_claim_aligned_clock(pair):
+    trial, _ = pair
+    _replace(trial / "slot-1/execution.json", lambda r: r.update(aligned_clock=True))
+    with pytest.raises(AKMWError, match="Trial identity"):
+        verify_fork(trial, None)
+
+
 def test_repeat_control_alone_does_not_verify_fork(pair):
     trial, _ = pair
     result = verify_fork(trial, None)

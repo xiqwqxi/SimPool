@@ -236,7 +236,7 @@ struct PoseReaders {
     PoseValue<Object*> view{Id::ReadSkeleton, "Spine.Unity.SkeletonAnimation"};
 };
 
-struct ScreenPoseAccess final {
+struct ScreenPoseAccess {
     PoseReaders& readers;
     using Id = native::MethodId;
     il2cpp::Runtime& api;

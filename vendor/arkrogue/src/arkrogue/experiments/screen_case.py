@@ -238,6 +238,8 @@ def run_screen(
     *,
     reply_state=False,
     selective=False,
+    aligned_clock=False,
+    client_clock=False,
 ):
     started = time.monotonic()
     plan = task["plan"]
@@ -312,7 +314,8 @@ def run_screen(
             verify_standard(
                 frozen["stage"],
                 result.get("standard"),
-                client_clock=os.environ.get("ARKROGUE_CLIENT_CLOCK") == "1",
+                client_clock=client_clock,
+                aligned_clock=aligned_clock,
             )
         log(
             "finish",

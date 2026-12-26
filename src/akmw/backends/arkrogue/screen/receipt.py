@@ -390,10 +390,13 @@ def verify_summary(path, info, ticket, entry, executions):
     trace = entry["trace"]
     standard = entry.get("standard") or {}
     client_clock = info.get("client_clock", False)
+    aligned_clock = info.get("aligned_clock", False) and plan["runes"] == []
     require(
         standard.get("client_clock", False) is client_clock
+        and standard.get("aligned_clock", False) is aligned_clock
+        and (not aligned_clock or standard.get("deterministic") is True)
         and (not client_clock or (plan["runes"] == [] and standard.get("deterministic") is False)),
-        "Changed client clock summary",
+        "Changed battle clock summary",
     )
     held = held_actions(done["worker"])
     if entry["status"] != "missed_opening":

@@ -18,7 +18,7 @@ from .checkpoint import checkpoint, state_digest, verify_checkpoint
 from .effects import ACTION_TIMING, DIRECTIONS, action_groups, observe_immediate
 from .recalrune import build_recalrune
 from .quiet import live_quiet, quiet_mode
-from .standard import StandardTable, verify_standard
+from .standard import StandardTable, verify_clock, verify_standard
 
 
 def configure_scout(
@@ -346,7 +346,11 @@ def run_case(
     ):
         raise RuntimeError("Archive does not match the requested session")
     if "standard" in frozen["stage"]:
-        verify_standard(frozen["stage"], result.get("standard"))
+        verify_standard(
+            frozen["stage"],
+            result.get("standard"),
+            aligned_clock=identity["aligned_clock"],
+        )
     if scout_at is not None or scout_passive:
         receipt = result.get("scout") or {}
         if (
@@ -523,6 +527,7 @@ def main():
                 raise RuntimeError("Silent headless startup not confirmed")
             binary = runtime / "ArkRoguePlayer.exe"
             identity = {
+                "aligned_clock": verify_clock(startup, rewind=rewind is not None),
                 "player_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
                 "material": version.material_version,
                 "table_sha256": table_digest,

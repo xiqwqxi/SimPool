@@ -976,6 +976,7 @@ def test_resident_pool_reuses_compatible_processes_and_releases_leases(tmp_path,
                 muted=True,
                 guards=True,
                 fast_opening=worker.job.info["fast_opening"],
+                aligned_clock=worker.job.info["aligned_clock"],
             )
             worker.started = 1
         worker.directory.mkdir()

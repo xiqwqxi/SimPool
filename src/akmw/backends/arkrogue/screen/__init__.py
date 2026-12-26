@@ -33,6 +33,10 @@ class ScreenJob:
             )
         ):
             raise ValueError("Invalid client clock job settings")
+        if type(info.get("aligned_clock", False)) is not bool or (
+            info.get("aligned_clock") and info.get("client_clock")
+        ):
+            raise ValueError("Invalid aligned clock job settings")
         self.ledger = ledger
         self.path = ledger.path
         self.info = info
@@ -595,6 +599,7 @@ class SimPool:
                 batch=batch,
                 fast_opening=fast_opening,
                 client_clock=client_clock,
+                aligned_clock=not client_clock,
                 prune=prune,
                 policy_id=policy_id,
                 retries=retries,
@@ -622,6 +627,7 @@ class SimPool:
         identity = self._check(policy, policy_id)
         if (
             job.info["runtime"] != identity
+            or job.info.get("aligned_clock", False) is not (not client_clock)
             or type(job.info["batch"]) is not int
             or job.info["batch"]
             != self._batch_for(

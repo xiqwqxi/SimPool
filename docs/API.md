@@ -72,9 +72,17 @@ with Path("candidates.jsonl").open("x", encoding="utf-8") as f:
 - 0.1.3 起单条和多条计划动作都在暂停的指定帧执行。新记录带 `action_timing="held"`。逐条检查 `actions[].receipt.immediate` 为 `true`、`applied_frame` 等于 `at`、`pending_ops` 为 `0`，并检查 `actions[].effect`。`submitted` 统计实际提交数，`witnessed` 统计能从状态变化核实的动作数。同帧内登场又撤退的单位可能只出现在中间快照中。
 - 组所在帧的常规观测、停止条件和 `save` 存点位于整组之前。下一帧存点包含整组。实验性 `fork` 允许同帧操作，但若回退窗口发生不支持还原的实体变化，会拒绝回退。旧记录按旧时序检查，旧存点请用原版恢复。
 
+## 普通关默认时钟
+
+从 0.1.5 起，普通关（`runes=[]`）默认使用对齐时钟，保留确定性和批量推进。快速开局、`--normal-opening` 和独立复核使用同一套时钟逻辑，无需加参数。查看单局回执中的 `standard.aligned_clock=true` 和 `standard.deterministic=true`。
+
+普通关和特殊关可以放在同一批任务里。带词条的特殊关沿用原有逻辑，没有普通关的 `standard` 回执。`worker.aligned_clock` 只说明该进程支持为普通关对齐时钟，判断某一局时以该局的 `standard` 为准。
+
+实验性 `fork` 继续使用独立的回退会话。若用新版普通关结果作对照，`runtime_mismatches` 会列出 `aligned_clock`。仍可检查逐帧差异，但运行条件不同，`verification_passed` 为 `false`。
+
 ## 客户端时钟
 
-普通关核对极限时序时可以单独运行一次完整 Unity 循环。默认筛选仍采用确定性时钟和批量推进。
+若要核对普通关的关键帧，用相同的计划、种子和游戏材料另开一次单步对照。默认模式下把批量设为 1 仍会使用确定性对齐时钟。要让 Unity 逐步执行完整循环，请明确指定 `--client-clock`。
 
 ```powershell
 .\sim.cmd start examples/1-7.json --out runs/client-check --client-clock --record full --stream
@@ -96,7 +104,7 @@ Python 使用 `pool.submit([row], out="runs/client-check", client_clock=True, re
 传入单份固定计划。工具依次用单实例快速开局运行，校验冻结输入和运行版本，按首次出现顺序归一化实例编号，保留帧内事件顺序。默认只保存 `report.json`，加 `--keep` 可留每局原始记录。首档是基准，`comparison.first_difference` 和 `first_event` 给出最早的事件差异，`first_action` 比较动作回执和前后费用、部署位，`terminal_equal` 比较终局。退出码 0 表示所测范围一致且动作都有见证，1 表示有差异、动作被拒或证据不足，2 表示输入或运行错误。到达 `horizon` 只覆盖此前的战斗。
 
 - 对照实机时分别记录动作提交、实际状态变化和观察回调。普通实时战斗暂停时可以立即撤退并使用当帧返还的费用。框架手动步进可能先将操作排队。同一帧的不同采样点也可能读到不同结果。
-- `enemy_born` 是出生回调，`appeared` 表示在帧快照中首次出现，首次移动另记为 `changed`。普通 7-18 的一次客户端时钟对照中，首敌在 F33 创建，F34 首次进入逐帧快照。两个时点均与实时客户端吻合。不要给所有事件统一平移帧号。
+- `enemy_born` 是出生回调，`appeared` 表示在帧快照中首次出现，首次移动另记为 `changed`。同一敌人可以在出生后的下一帧才进入快照。对照时请比较同类事件，避免给所有事件统一平移帧号。
 - `hp_set` 记录写入回调，`changed.hp_raw` 记录帧间差值，两者不能相加。复活等机制可绕过写入回调。用 `frame_only_hp_changes` 查找仅从帧状态观察到的变化，缺少来源时保留未知。
 
 ## 读结果、停止和恢复
@@ -105,6 +113,7 @@ Python 使用 `pool.submit([row], out="runs/client-check", client_clock=True, re
 - `won`、`lost` 是自然结算。`stopped`、`horizon`、`missed_opening`、`rejected`、`pruned`、`invalid`、`policy_error`、`error` 要分别处理，不应计入战败。
 - 默认 `--record summary` 存回执和摘要，适合筛选。需要逐帧复查或 `sim window` 时，建任务时加 `--record full`。事后无法补录已丢弃的帧。保留完整任务目录，核验用 `verify`。
 - 另开终端执行 `.\sim.cmd stop runs/search`，在跑的局会先收尾。恢复用 `.\sim.cmd resume runs/search --workers 2 --stream` 或 `.\sim.cmd python examples/batch.py --resume --out runs/search --workers 2`。复用原版 Player、资源、驱动、推进参数和策略。恢复时流式输出只含新增回执，完整结果用 `results` 读取。需要自动复核时再次传 `--confirm`。
+- 旧任务仍可用 `verify` 审计。已有独立复核记录时，用 `confirm <任务目录> --audit-only` 检查原有证据。保留原安装环境用于续跑和恢复旧存点。不能跨时钟续跑，用新版本复测时请新建任务。
 
 ## 确认胜局
 
@@ -116,6 +125,8 @@ Python 使用 `pool.submit([row], out="runs/client-check", client_clock=True, re
 ```
 
 查看任务目录内 `confirmation/index.json`。复核按可回放计划去重，`confirmed` 表示独立复现且通过完整性与无损检查。查看 `groups`、`excluded` 和 `counts` 了解差异或排除原因。`pending` 可用 `confirm` 继续，`--audit-only` 只核验已有证据。固定轴复核也不代表已验证自然种子。
+
+普通关使用对齐时钟时，查看 `groups[].comparisons[].clock_match`。筛选与复核时钟不同，即使终局相同也不会判为 `confirmed`。摘要模式只比较保留的证据，需要逐帧比较时在筛选前指定 `--record full`。
 
 原生 CLI 对 `start`、`resume`、`confirm` 在有 `error` 或复核状态超出 `confirmed`、`pending` 时返回 1，参数或配置等错误通常返回 2。返回 0 仍须检查 `finished == total`、每局状态和复核结果，包括被排除的候选。
 

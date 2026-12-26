@@ -26,7 +26,7 @@ from .screen_case import run_screen
 from .screen_pool import bind_output, publish
 from .quiet import live_quiet
 from .recalrune import _selector_enums
-from .standard import StandardTable
+from .standard import StandardTable, verify_clock
 
 PROTOCOL = "akmw-screen/1"
 
@@ -162,6 +162,8 @@ def process(request, *, args, app, host, resources, version, caches, freeze, ide
             work,
             decide,
             reply_state=identity["step_reply"],
+            aligned_clock=identity["aligned_clock"],
+            client_clock=identity["client_clock"],
             selective=request.get("selective_witness") is True,
         )
         detail["record"] = record.name
@@ -311,8 +313,7 @@ def run(args, request):
             )
             if fast != ("experiment_screen_opening_v1" in startup.splitlines()):
                 raise RuntimeError("Unconfirmed screening opening mode")
-            if client_clock != ("experiment_client_clock_v1" in startup.splitlines()):
-                raise RuntimeError("Unconfirmed Unity clock mode")
+            aligned_clock = verify_clock(startup, client_clock=client_clock)
             if "Renderer: Null Device" in (runtime / "engine.log").read_text(
                 "utf8", errors="replace"
             ):
@@ -325,6 +326,7 @@ def run(args, request):
                 guards=guards,
                 fast_opening=fast,
                 client_clock=client_clock,
+                aligned_clock=aligned_clock,
                 pose_eligible=pose_enabled,
                 step_reply=fast and "experiment_step_reply_v1" in startup.splitlines(),
                 selective_witness=True,

@@ -76,6 +76,8 @@ def verify_identity(identity, info):
         raise AKMWError("CAPABILITY_UNAVAILABLE", "Unverified opening mode")
     if identity.get("client_clock", False) is not info.get("client_clock", False):
         raise AKMWError("CAPABILITY_UNAVAILABLE", "Unverified client clock mode")
+    if identity.get("aligned_clock", False) is not info.get("aligned_clock", False):
+        raise AKMWError("CAPABILITY_UNAVAILABLE", "Unverified aligned clock mode")
     if info["guards"] and identity.get("guards") is not True:
         raise AKMWError(
             "CAPABILITY_UNAVAILABLE", "Native event stops require the screen-step build"

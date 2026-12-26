@@ -31,6 +31,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ark {
 namespace {
@@ -296,6 +297,7 @@ struct PlayerSession::Impl {
             PlayerLog(log, "battle_input_loaded session=" + std::to_string(battle.SessionNumber()) +
                 " stage=" + battle.Configuration().stage_id + " snapshot_sha256=" + battle.Configuration().snapshot_sha256);
             timings = {};
+            if (align_clock) StartClock();
             pose_readers.clips.Clear(runtime);
             pose_counts = {};
             pose_frames = 0;
@@ -304,6 +306,7 @@ struct PlayerSession::Impl {
         if (battle.LastRecordPath() != last_record_reported) {
             if (timings.frames && battle.LastRecordedSession() == last_session_reported)
                 PlayerLog(log, timings.Summary(last_session_reported));
+            if (align_clock && battle.LastRecordedSession() == last_session_reported) ResetClock();
             pose_readers.clips.Clear(runtime);
             if (pose_frames && battle.LastRecordedSession() == last_session_reported)
                 PlayerLog(log, PoseSummary());
@@ -385,6 +388,7 @@ struct PlayerSession::Impl {
                 LogProgress();
                 return;
             }
+            if (align_clock) ResetClock();
             battle.Shutdown();
             quit_phase = QuitPhase::DisposeEntry;
             PlayerLog(log, "stage=host_battle_bindings_released_before_quit");
@@ -535,6 +539,7 @@ struct PlayerSession::Impl {
     void Shutdown() {
         quitting = true;
         if (runtime_ready) {
+            if (align_clock) ResetClock();
             battle.Shutdown();
             if (driver != 0) {
                 runtime.Unroot(driver);
@@ -1337,6 +1342,7 @@ struct PlayerSession::Impl {
         auto* self = active;
         if (GetCurrentThreadId() == self->unity_thread &&
             self->battle.State() == BattleStartupState::Running &&
+            (self->active_clock || self->battle.ClientClock()) &&
             self->battle.Configuration().standard_group) return false;
         return self->original_story_check(db, key, trigger, method);
     }
@@ -1408,7 +1414,24 @@ struct PlayerSession::Impl {
             self->in_pose_step = measured && self->battle.ScreenEventPosesActive() &&
                                  controller == self->battle.ObservedController();
             if (self->in_pose_step) ++self->pose_frames;
+            if (self->active_clock && !self->SyncWorld()) return false;
+            // Unity snapshots active selectors before this fixed update.
+            // A trigger enabled during a skill transition starts next tick.
+            if (self->active_clock)
+                for (auto& x : self->timers)
+                    x.enabled_at_entry = self->TimerEnabled(x.trigger);
+            self->inside_logic = self->active_clock;
             self->original_fixed_update(controller, method);
+            self->inside_logic = false;
+            if (self->active_clock) self->AdvanceTimers();
+        }
+        const auto ran = measured ? Clock::now() : Clock::time_point{};
+        self->battle.ObserveExperimentFrame(controller);
+        if (self->active_clock) {
+            // Use the fixed Unity timestep, including its stored precision.
+            self->AdvanceFalls(0.0333333f);
+            if (!self->FlushWorld()) return false;
+            self->FinishAlignedFrame();
         }
         if (!self->pose_counts.Healthy()) {
             PlayerLog(self->log, self->PoseSummary());
@@ -1416,8 +1439,6 @@ struct PlayerSession::Impl {
             self->RequestQuit(2);
             return false;
         }
-        const auto ran = measured ? Clock::now() : Clock::time_point{};
-        self->battle.ObserveExperimentFrame(controller);
 #if defined(ARKROGUE_PLAYER_VERIFY_AXIS_TIMING)
         self->LogAxisTiming("fixed_update", before, self->ReadAxisTiming(controller));
 #endif
@@ -1447,6 +1468,654 @@ struct PlayerSession::Impl {
     template <typename Callback>
     void QueueHook(native::HookId binding, Callback hook, Callback& original, const char* name) {
         QueueHook(binding, hook, name, &original);
+    }
+
+    // Ordinary stages share one clock for screening and confirmation. The battle stays
+    // deterministic. Only the Unity thread owns the per-session queues below.
+    const bool screen_baked = GetEnvironmentVariableW(L"ARKROGUE_SCREEN_FAST", nullptr, 0) != 0;
+    bool align_clock = false;
+    bool inside_logic = false;
+    bool active_clock = false;
+    bool InClock() const { return GetCurrentThreadId() == unity_thread && active_clock; }
+    void ClockFailure(const char* what) {
+        PlayerLog(log, "aligned_clock_error=" + std::string(what));
+        RequestQuit(2);
+    }
+
+    using ClockStep = void (*)(Object*, std::int64_t, const Method*);
+    using VectorOp = void (*)(void*, const Method*);
+    using ProjectileInit = void (*)(Object*, Object*, Object*, Object*, const Method*);
+    using RandomSource = Object* (*)(const Method*);
+    using TriggerSearch = bool (*)(Object*, bool, const Method*);
+    using BlockMove = void (*)(Object*, native::Vector2, const Method*);
+    using StartRevive = float (*)(Object*, const Method*);
+    using PhysicsList = Object* (*)(Object*, void*, Object*, const Method*);
+    using ValidateTarget = bool (*)(void*, Object*, bool, const Method*);
+    using FilterRandom = void (*)(Object*, Object*, const Method*);
+    using MoveTask = bool (*)(Object*, const Method*);
+
+    VectorOp truncate_2 = nullptr, truncate_3 = nullptr;
+    UpdateCallback truncate_transform = nullptr;
+    ClockStep bake_tick = nullptr, update_bake = nullptr;
+    UpdateCallback simulate = nullptr;
+    ProjectileInit construct_projectile = nullptr;
+    RandomSource important = nullptr, cosmetic = nullptr;
+    TriggerSearch search = nullptr;
+    BlockMove move_blocked = nullptr;
+    StartRevive start_revive = nullptr;
+    ClockStep tick_tween = nullptr, apply_recovery = nullptr;
+    PhysicsList find_hits = nullptr;
+    ValidateTarget validate_target = nullptr;
+    FilterRandom pick_random = nullptr;
+    MoveTask move_next = nullptr, final_check = nullptr;
+    const Method* bake_method = nullptr;
+    const Method* cosmetic_method = nullptr;
+    std::int64_t render_delta = 0;
+    int projectile_depth = 0;
+
+    // Match the client's coordinate calculations and choice of random stream.
+    // The native projectile initializer still computes the actual spawn delay.
+    static void Vector2Step(void* p, const Method* m) {
+        if (!active->InClock()) active->truncate_2(p, m);
+    }
+    static void Vector3Step(void* p, const Method* m) {
+        if (!active->InClock()) active->truncate_3(p, m);
+    }
+    static void TransformStep(Object* o, const Method* m) {
+        if (!active->InClock()) active->truncate_transform(o, m);
+    }
+    static void ProjectileStep(Object* o, Object* a, Object* b, Object* c, const Method* m) {
+        auto* s = active;
+        if (!s->InClock()) return s->construct_projectile(o, a, b, c, m);
+        struct Depth {
+            int& d;
+            ~Depth() { --d; }
+        } guard{++s->projectile_depth};
+        s->construct_projectile(o, a, b, c, m);
+    }
+    static Object* RandomForAction(const Method* m) {
+        auto* s = active;
+        return s->InClock() && s->projectile_depth ? s->cosmetic(s->cosmetic_method) : s->important(m);
+    }
+
+    // Standalone Unity runs its coroutine continuations after the fixed step.
+    // Keep the native coroutine simulator, then update skeletons and both
+    // presentation ticks before admitting another logic frame.
+    struct Request {
+        Object* obj;
+        std::int64_t dt;
+        const Method* method;
+    };
+    std::vector<Request> pose_queue, bake_queue;
+    Object* simulator = nullptr;
+    const Method* simulate_method = nullptr;
+    static void BakeStep(Object* o, std::int64_t dt, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || !s->inside_logic || dt <= 0) return s->bake_tick(o, dt, m);
+        s->bake_queue.push_back({o, dt, m});
+    }
+    static void PoseStep(Object* o, std::int64_t dt, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || !s->inside_logic || dt <= 0) return OnScreenPose(o, dt, m);
+        s->pose_queue.push_back({o, dt, m});
+    }
+    static void QueueSimulation(Object* o, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || !s->inside_logic) return s->simulate(o, m);
+        if (s->simulator) {
+            s->ClockFailure("duplicate coroutine step");
+            return;
+        }
+        s->simulator = o;
+        s->simulate_method = m;
+    }
+    // Keep one pending simulation at most. Direct IL2CPP calls can pass a
+    // null Method*, so the pointer cannot serve as the pending bit.
+    using PhysicsStep = bool (*)(float, const Method*);
+    PhysicsStep physics_step = nullptr;
+    const Method* last_physics_method = nullptr;
+    bool have_physics = false, pending_world = false;
+    float world_dt = 0;
+    std::uint64_t physics_requests = 0, physics_runs = 0, physics_syncs = 0, immediate_runs = 0;
+    bool HasPhysicsListeners() {
+        auto* c = battle.ObservedController();
+        if (!c) return true;
+        auto* list = runtime.GetField<Object*>(c, "m_physicObjects");
+        if (!list) return false;
+        const int n = runtime.GetField<int>(list, "_size");
+        if (!n) return false;
+        auto* items = runtime.GetField<Object*>(list, "_items");
+        if (!items || static_cast<std::size_t>(n) > runtime.ArrayLength(items)) return true;
+        auto* known = runtime.FindClass("Torappu.Battle", "Enemy+States+UnbalanceState");
+        for (int i = 0; i < n; ++i) {
+            auto* listener = runtime.ArrayGetValue(items, i);
+            if (!listener || runtime.GetObjectClass(listener) != known) return true;
+        }
+        return false;
+    }
+    static bool StepWorld(float dt, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || !s->inside_logic) return s->physics_step(dt, m);
+        if (s->pending_world) {
+            s->ClockFailure("duplicate world step");
+            return false;
+        }
+        ++s->physics_requests;
+        s->last_physics_method = m;
+        s->have_physics = true;
+        // Only defer a simulation when every post-step listener can be
+        // deferred with it. Unknown and mixed listeners run synchronously.
+        if (s->HasPhysicsListeners()) {
+            ++s->immediate_runs;
+            return s->RunWorld(dt, m);
+        }
+        s->world_dt = dt;
+        s->pending_world = true;
+        return true;
+    }
+    bool RunWorld(float dt, const Method* m) {
+        if (physics_step(dt, m)) {
+            ++physics_runs;
+            return true;
+        }
+        ClockFailure("native physics step failed");
+        return false;
+    }
+    bool SyncWorld() {
+        // Refresh the collision world between logic ticks before selector
+        // queries. No additional game tick or elapsed physics time.
+        if (!have_physics) return true;
+        have_physics = false;
+        if (physics_step(0.0f, last_physics_method)) {
+            ++physics_syncs;
+            return true;
+        }
+        ClockFailure("physics synchronization failed");
+        return false;
+    }
+    using KnockPost = void (*)(Object*, float, const Method*);
+    KnockPost after_knock = nullptr;
+    struct KnockCallback {
+        il2cpp::RootHandle listener;
+        float delta;
+        const Method* method;
+    };
+    std::vector<KnockCallback> post_world;
+    static void AfterKnock(Object* o, float dt, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || !s->inside_logic || !s->pending_world) return s->after_knock(o, dt, m);
+        s->post_world.push_back({0, dt, m});
+        s->post_world.back().listener = s->runtime.Root(o);
+    }
+
+    // This sequence belongs to DOTween's Fixed update, not the native
+    // BattleTweenMgr. Take ownership only of the individual fall sequence.
+    UpdateCallback start_fall = nullptr;
+    std::vector<il2cpp::RootHandle> falls;
+    static void StartFall(Object* o, const Method* m) {
+        auto* s = active;
+        s->start_fall(o, m);
+        if (!s->InClock()) return;
+        auto& rt = s->runtime;
+        auto* tween = rt.GetField<Object*>(o, "m_tween");
+        if (!tween || !rt.GetField<bool>(tween, "<active>k__BackingField")) return;
+        std::int32_t manual = 3;  // DG.Tweening.UpdateType.Manual
+        bool independent = false;
+        void* args[] = {tween, &manual, &independent};
+        rt.Call(nullptr, rt.FindBoundMethod(native::MethodId::AlignFallMode), args);
+        // OnExit transfers the sequence to the enemy in this same tick.
+        // Follow the sequence itself through completion, not the old state.
+        s->falls.push_back(rt.Root(tween));
+    }
+    void AdvanceFalls(float dt) {
+        const auto count = falls.size();
+        if (!count) return;
+        for (std::size_t i = 0; i < count; ++i) {
+            auto* tween = runtime.GetRoot(falls[i]);
+            auto active_fall = [&] {
+                return runtime.GetField<bool>(tween, "<active>k__BackingField") &&
+                       runtime.GetField<std::int32_t>(tween, "updateType") == 3;
+            };
+            if (active_fall()) {
+                void* args[] = {tween, &dt, &dt};
+                runtime.Call(nullptr, runtime.FindBoundMethod(native::MethodId::AlignFallTick), args);
+            }
+            if (!active_fall()) {
+                runtime.Unroot(falls[i]);
+                falls[i] = 0;
+            }
+        }
+        falls.erase(std::remove(falls.begin(), falls.end(), il2cpp::RootHandle{}), falls.end());
+    }
+    bool FlushWorld() {
+        // The client fixed-step observer runs before the Unity physics phase.
+        if (!pending_world) return true;
+        pending_world = false;
+        if (!RunWorld(world_dt, last_physics_method)) return false;
+        for (auto& cb : post_world) {
+            after_knock(runtime.GetRoot(cb.listener), cb.delta, cb.method);
+            runtime.Unroot(cb.listener);
+            cb.listener = 0;
+        }
+        post_world.clear();
+        return true;
+    }
+    void ResetWorld() {
+        for (const auto& cb : post_world)
+            if (cb.listener) runtime.Unroot(cb.listener);
+        for (auto handle : falls)
+            if (handle) runtime.Unroot(handle);
+        post_world.clear();
+        falls.clear();
+        if (physics_requests || physics_runs) {
+            PlayerLog(log, "clock_physics requested=" + std::to_string(physics_requests) +
+                               " ran=" + std::to_string(physics_runs) + " sync=" + std::to_string(physics_syncs) +
+                               " immediate=" + std::to_string(immediate_runs));
+            if (physics_requests != physics_runs || pending_world) ClockFailure("unbalanced physics steps");
+        }
+        have_physics = pending_world = false;
+        last_physics_method = nullptr;
+        physics_requests = physics_runs = physics_syncs = immediate_runs = 0;
+    }
+
+    void FinishAlignedFrame() {
+        if (simulator) {
+            auto* pending = simulator;
+            simulator = nullptr;
+            ResumeScheduled(pending);
+        }
+        for (const auto& p : pose_queue) {
+            if (!screen_baked) {
+                original_pose(p.obj, p.dt, p.method);
+                continue;
+            }
+            // The deferred bake pass supplies muzzle transforms and events.
+            // Missing or invalid bake data always takes the full pose path.
+            struct DeferredPose : ScreenPoseAccess {
+                bool Acquire() {
+                    auto* view = readers.view.Get(api, animator);
+                    if (!view) return false;
+                    renderer = api.Root(view);
+                    return true;
+                }
+            };
+            DeferredPose access{{pose_readers, runtime, p.obj, pose_counts}};
+            screen_pose::Mode mode(access, pose_counts);
+            original_pose(p.obj, p.dt, p.method);
+        }
+        pose_queue.clear();
+        for (int pass = 0; pass < 2; ++pass)
+            for (auto& p : bake_queue)
+                update_bake(p.obj, render_delta, bake_method);
+        bake_queue.clear();
+    }
+
+    // The stock absolute deadline expires even when the selector is inactive.
+    // Advance a cooldown only on enabled ticks. A new search in a continuation
+    // occurs after the current frame's selector updates, so begins next frame.
+    struct Timer {
+        Object* trigger;
+        il2cpp::RootHandle root;
+        unsigned deadline;
+        bool enabled_at_entry = true;
+    };
+    std::vector<Timer> timers;
+    Object* TimerOf(Object* o) {
+        auto* c = runtime.GetField<Object*>(o, "m_findTargetTicker");
+        return c ? runtime.GetField<Object*>(c, "m_findTargetTicker") : nullptr;
+    }
+    static bool SearchStep(Object* o, bool force, const Method* m) {
+        auto* s = active;
+        if (!s->InClock()) return s->search(o, force, m);
+        unsigned old = 0;
+        if (!s->inside_logic)
+            if (auto* t = s->TimerOf(o)) old = s->runtime.GetField<unsigned>(t, "m_nextReadyFrame");
+        bool found = s->search(o, force, m);
+        auto* t = s->TimerOf(o);
+        if (!t) return found;
+        auto f = s->runtime.ScreenFrame();
+        auto n = s->runtime.GetField<unsigned>(t, "m_nextReadyFrame");
+        if (n <= f) return found;
+        if (!s->inside_logic && old <= f) s->runtime.SetField(t, "m_nextReadyFrame", ++n);
+        for (auto& x : s->timers)
+            if (x.trigger == o) {
+                x.deadline = n;
+                return found;
+            }
+        s->timers.push_back({o, s->runtime.Root(o), n});
+        return found;
+    }
+    bool TimerEnabled(Object* trigger) {
+        return *static_cast<bool*>(runtime.Unbox(runtime.Call(trigger, "get_isActiveAndEnabled")));
+    }
+    void AdvanceTimers() {
+        if (timers.empty() || battle.State() != BattleStartupState::Running) return;
+        auto f = runtime.ScreenFrame();
+        for (std::size_t i = 0; i < timers.size();) {
+            auto& x = timers[i];
+            auto* t = TimerOf(x.trigger);
+            if (t && x.deadline >= f && runtime.GetField<unsigned>(t, "m_nextReadyFrame") == x.deadline) {
+                if (!x.enabled_at_entry || !TimerEnabled(x.trigger))
+                    runtime.SetField(t, "m_nextReadyFrame", ++x.deadline);
+                if (x.deadline > f) {
+                    ++i;
+                    continue;
+                }
+            }
+            runtime.Unroot(x.root);
+            x = timers.back();
+            timers.pop_back();
+        }
+    }
+
+    // Restore encounter order at query return and recheck the final
+    // random subset before the engine draws from its original PRNG.
+    // Match by identity, never by enemy name, coordinates or stage.
+    struct Encounter {
+        std::vector<Object*> hits;
+        Object* list = nullptr;
+        unsigned frame = 0;
+        void Add(Object* p) {
+            if (p && std::find(hits.begin(), hits.end(), p) == hits.end()) hits.push_back(p);
+        }
+    };
+    Encounter last_query;
+    Encounter* collecting = nullptr;
+    static bool AcceptHit(void* o, Object* entity, bool extra, const Method* m) {
+        auto* s = active;
+        bool result = s->validate_target(o, entity, extra, m);
+        if (result && s->InClock() && s->collecting) s->collecting->Add(entity);
+        return result;
+    }
+    static Object* CollectHits(Object* a, void* b, Object* c, const Method* m) {
+        auto* s = active;
+        if (!s->InClock()) return s->find_hits(a, b, c, m);
+        Encounter query;
+        auto* parent = s->collecting;
+        s->collecting = &query;
+        Object* x = s->find_hits(a, b, c, m);
+        s->collecting = parent;
+        query.list = x;
+        query.frame = s->runtime.ScreenFrame();
+        s->last_query = std::move(query);
+        // Hit order affects chained abilities as well as random selectors. Preserve
+        // the native query's order for every accepted hit before post-filtering.
+        s->InEncounterOrder(x);
+        return x;
+    }
+    void InEncounterOrder(Object* x) {
+        if (!x || last_query.list != x || last_query.frame != runtime.ScreenFrame()) return;
+        auto& hits = last_query.hits;
+        if (hits.size() < 2) return;
+        const int n = *static_cast<int*>(runtime.Unbox(runtime.Call(x, "get_Count")));
+        if (n < 2 || static_cast<std::size_t>(n) > hits.size()) return;
+        std::vector<Object*> before, after;
+        for (int j = 0; j < n; ++j) {
+            void* a[] = {&j};
+            before.push_back(runtime.Call(x, "get_Item", a));
+        }
+        for (auto* h : hits)
+            if (std::find(before.begin(), before.end(), h) != before.end()) after.push_back(h);
+        if (after.size() != before.size()) return;
+        for (int j = 0; j < n; ++j)
+            if (after[j] != before[j]) {
+                void* a[] = {&j, after[j]};
+                runtime.Call(x, "set_Item", a);
+            }
+    }
+    static void RandomChoice(Object* o, Object* x, const Method* m) {
+        auto* s = active;
+        if (s->InClock()) {
+            s->InEncounterOrder(x);
+            s->last_query.list = nullptr;
+        }
+        s->pick_random(o, x, m);
+    }
+
+    // Only the two native transitions that use the default OutQuad curve in
+    // the ordinary client. Keep the engine's original damage and HP callbacks.
+    void SetCurve(Object* tween) {
+        std::int32_t out_quad = 2;
+        void* args[] = {&out_quad};
+        if (runtime.Call(tween, "SetEase", args) != tween || !runtime.GetField<Object*>(tween, "m_easeFunc"))
+            ClockFailure("missing tween curve");
+    }
+    static void OnBlockMove(Object* o, native::Vector2 v, const Method* m) {
+        auto* s = active;
+        if (!s->InClock()) return s->move_blocked(o, v, m);
+        auto* prev = s->runtime.GetField<Object*>(o, "m_blockTween");
+        s->move_blocked(o, v, m);
+        auto* next = s->runtime.GetField<Object*>(o, "m_blockTween");
+        if (next && next != prev) s->SetCurve(next);
+    }
+    static float AsFloat(std::int64_t n) { return static_cast<float>(n) * (1.0f / 4294967296.0f); }
+    struct Recovery {
+        Object* obj;
+        il2cpp::RootHandle root;
+        std::int64_t duration;
+        float delay, elapsed;
+        bool waiting;
+    };
+    std::vector<Recovery> recoveries;
+    Object* easing_tween = nullptr;
+    float easing_position = 0;
+    static float OnRevive(Object* o, const Method* m) {
+        auto* s = active;
+        auto time = s->start_revive(o, m);
+        if (!s->InClock()) return time;
+        auto& r = s->runtime;
+        auto* t = r.GetField<Object*>(o, "m_tween");
+        if (!t) return time;
+        for (auto& x : s->recoveries)
+            if (x.obj == t) x.obj = nullptr;
+        auto duration = r.GetField<std::int64_t>(t, "m_duration");
+        auto delay = AsFloat(r.GetField<std::int64_t>(t, "m_delayTime"));
+        if (duration > 0 && r.GetField<std::int64_t>(t, "m_timeScale") == 4294967296LL) {
+            s->SetCurve(t);
+            s->recoveries.push_back({t, r.Root(t), duration, delay, 0.0f, delay > 0});
+        }
+        return time;
+    }
+    // Client tween delay and duration are converted separately. Accumulate
+    // single-precision time from the game's fixed delta, never from a stopwatch.
+    static void TweenStep(Object* o, std::int64_t dt, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || dt <= 0) return s->tick_tween(o, dt, m);
+        for (auto& x : s->recoveries)
+            if (x.obj == o) {
+                x.elapsed += AsFloat(dt);
+                if (x.waiting && x.elapsed >= x.delay) {
+                    x.elapsed -= x.delay;
+                    x.waiting = false;
+                }
+                if (!x.waiting) {
+                    auto duration = AsFloat(x.duration);
+                    s->easing_position = std::min<float>(1.0f, x.elapsed / duration);
+                    auto pos = static_cast<std::int64_t>(
+                        static_cast<double>(s->easing_position) * static_cast<double>(x.duration) + 0.5);
+                    if (x.elapsed >= duration) {
+                        pos = x.duration;
+                        x.obj = nullptr;
+                    }
+                    if (s->runtime.GetField<std::int64_t>(o, "m_delayTime") > 0)
+                        s->runtime.SetField(o, "m_delayTime", std::int64_t{0});
+                    auto now = s->runtime.GetField<std::int64_t>(o, "m_accumTime");
+                    if (pos > now) dt = pos - now;
+                    s->easing_tween = o;
+                }
+                break;
+            }
+        s->tick_tween(o, dt, m);
+        s->easing_tween = nullptr;
+    }
+    static void RecoveryValue(Object* o, std::int64_t value, const Method* m) {
+        auto* s = active;
+        if (s->InClock() && s->easing_tween && s->runtime.GetField<Object*>(o, "m_tween") == s->easing_tween) {
+            auto& r = s->runtime;
+            auto* t = s->easing_tween;
+            auto* e = r.GetField<Object*>(t, "m_easeFunc");
+            auto a = AsFloat(r.GetField<std::int64_t>(t, "m_startValue"));
+            auto b = AsFloat(r.GetField<std::int64_t>(t, "m_endValue"));
+            void* args[] = {&a, &b, &s->easing_position};
+            float progress = *static_cast<float*>(r.Unbox(r.Call(e, "Invoke", args)));
+            value = static_cast<std::int64_t>(static_cast<double>(progress) * 4294967296.0);
+        }
+        s->apply_recovery(o, value, m);
+    }
+
+    // Resume immediate nested melee continuations in yield order. Keep other
+    // newly started tasks on the native tail and the final wait after recycling.
+    // Never add or drop a handler, including cancelled handlers.
+    Object* resolving = nullptr;
+    Object* final_wait = nullptr;
+    std::vector<Object*> yield_order, existing, tail;
+    bool nested = false, in_cycle = false;
+    bool CanResumeHere(Object* o, Object* prev) {
+        auto* host = runtime.GetField<Object*>(o, "m_fakeHost");
+        return host && host == runtime.GetField<Object*>(prev, "m_fakeHost") &&
+               runtime.IsInstance(host, runtime.FindClass("Torappu.Battle.Abilities", "MeleeAttack"));
+    }
+    static bool NextTask(Object* o, const Method* m) {
+        auto* s = active;
+        if (!s->InClock() || !s->in_cycle) return s->move_next(o, m);
+        auto* prev = s->resolving;
+        s->resolving = o;
+        bool result = s->move_next(o, m);
+        // A controller continuation can itself create a next-fixed-frame
+        // aura callback. Both belong to this boundary in the client. Keep
+        // every other yield on the simulator's normal pending list.
+        if (prev && result) {
+            auto& rt = s->runtime;
+            auto* host = rt.GetField<Object*>(o, "m_fakeHost");
+            auto* parent = rt.GetField<Object*>(prev, "m_fakeHost");
+            if (parent == s->battle.ObservedController() && host &&
+                rt.IsInstance(host, rt.FindClass("Torappu.Battle.Abilities", "RandomAuraAbility"))) {
+                auto* stack = rt.GetField<Object*>(o, "m_routines");
+                auto* top = rt.Call(stack, "Peek");
+                auto* it = rt.GetField<Object*>(top, "enumerator");
+                if (it && rt.ClassName(rt.GetObjectClass(it)).starts_with("<_InvokeNextFixedFrame>"))
+                    result = s->move_next(o, m);
+            }
+        }
+        s->resolving = prev;
+        if (result) {
+            if (prev && !s->CanResumeHere(o, prev))
+                s->tail.push_back(o);
+            else {
+                s->yield_order.push_back(o);
+                if (prev) s->nested = true;
+            }
+        }
+        return result;
+    }
+    static bool FinalWait(Object* o, const Method* m) {
+        auto* s = active;
+        bool result = s->final_check(o, m);
+        if (result && s->InClock() && s->in_cycle && s->resolving) s->final_wait = s->resolving;
+        return result;
+    }
+    void ApplyYieldOrder(Object* pending) {
+        auto* list = runtime.GetField<Object*>(pending, "m_pendingList");
+        int n = runtime.GetField<int>(list, "_size");
+        if (n < 2) return;
+        auto* items = runtime.GetField<Object*>(list, "_items");
+        if (static_cast<std::size_t>(n) > runtime.ArrayLength(items)) throw std::runtime_error("pending list size");
+        existing.clear();
+        for (int j = 0; j < n; ++j)
+            existing.push_back(runtime.ArrayGetValue(items, j));
+        if (nested) {
+            yield_order.erase(std::remove_if(yield_order.begin(), yield_order.end(),
+                                             [&](auto* p) {
+                                                 return std::find(existing.begin(), existing.end(), p) ==
+                                                        existing.end();
+                                             }),
+                              yield_order.end());
+            if (!std::is_permutation(existing.begin(), existing.end(), yield_order.begin(), yield_order.end()))
+                throw std::runtime_error("unexpected coroutine set");
+        } else
+            yield_order = existing;
+        if (final_wait) {
+            auto it = std::find(yield_order.begin(), yield_order.end(), final_wait);
+            if (it != yield_order.end() && it + 1 != yield_order.end()) {
+                std::rotate(it, it + 1, yield_order.end());
+            }
+        }
+        if (existing != yield_order) {
+            for (int j = 0; j < n; ++j)
+                if (existing[j] != yield_order[j]) runtime.ArraySetValue(items, j, yield_order[j]);
+        }
+    }
+
+    void ResumeScheduled(Object* pending) {
+        nested = false;
+        final_wait = nullptr;
+        yield_order.clear();
+        tail.clear();
+        in_cycle = true;
+        simulate(pending, simulate_method);
+        in_cycle = false;
+        if (!nested && !final_wait) return;
+        yield_order.insert(yield_order.end(), tail.begin(), tail.end());
+        ApplyYieldOrder(pending);
+    }
+    void ResetClock() {
+        active_clock = inside_logic = in_cycle = nested = false;
+        for (auto& x : timers)
+            runtime.Unroot(x.root);
+        for (auto& x : recoveries)
+            runtime.Unroot(x.root);
+        timers.clear();
+        recoveries.clear();
+        bake_queue.clear();
+        pose_queue.clear();
+        existing.clear();
+        yield_order.clear();
+        tail.clear();
+        last_query = {};
+        collecting = nullptr;
+        simulator = resolving = final_wait = easing_tween = nullptr;
+        projectile_depth = 0;
+        ResetWorld();
+    }
+    void StartClock() {
+        ResetClock();
+        if (!align_clock || !battle.Configuration().standard_group || battle.Configuration().axis) return;
+        float delta = 16667.0f / 1000000.0f;
+        void* args[] = {&delta};
+        render_delta = *static_cast<std::int64_t*>(
+            runtime.Unbox(runtime.Call(nullptr, runtime.FindBoundMethod(native::MethodId::FixedFromSingle), args)));
+        bake_method =
+            runtime.FindMethod(runtime.FindClass("Torappu.Battle", "BakeMuzzleController"), "OnUpdate", 1, false);
+        update_bake = std::bit_cast<ClockStep>(runtime.BoundHookAddress(native::HookId::AlignedBakeUpdate));
+        cosmetic_method =
+            runtime.FindMethod(runtime.FindClass("Torappu.Battle", "BattleController"), "get_randomTrivial", 0, true);
+        cosmetic = std::bit_cast<RandomSource>(runtime.BoundHookAddress(native::HookId::AlignedVisualRandom));
+        active_clock = true;
+    }
+
+    void QueueAlignedHooks() {
+        using native::HookId;
+        QueueHook(HookId::AlignStepWorld, &StepWorld, physics_step, "AlignStepWorld");
+        QueueHook(HookId::AlignAfterKnock, &AfterKnock, after_knock, "AlignAfterKnock");
+        QueueHook(HookId::AlignStartFall, &StartFall, start_fall, "AlignStartFall");
+        QueueHook(HookId::AlignVector2Step, &Vector2Step, truncate_2, "AlignVector2Step");
+        QueueHook(HookId::AlignVector3Step, &Vector3Step, truncate_3, "AlignVector3Step");
+        QueueHook(HookId::AlignTransformStep, &TransformStep, truncate_transform, "AlignTransformStep");
+        QueueHook(HookId::AlignProjectileStep, &ProjectileStep, construct_projectile, "AlignProjectileStep");
+        QueueHook(HookId::AlignRandomForAction, &RandomForAction, important, "AlignRandomForAction");
+        QueueHook(HookId::AlignBakeStep, &BakeStep, bake_tick, "AlignBakeStep");
+        QueueHook(HookId::AlignQueueSimulation, &QueueSimulation, simulate, "AlignQueueSimulation");
+        QueueHook(HookId::ApplyPoseEvent, &PoseStep, original_pose, "ApplyPoseEvent");
+        QueueHook(HookId::AlignSearchStep, &SearchStep, search, "AlignSearchStep");
+        QueueHook(HookId::AlignAcceptHit, &AcceptHit, validate_target, "AlignAcceptHit");
+        QueueHook(HookId::AlignCollectHits, &CollectHits, find_hits, "AlignCollectHits");
+        QueueHook(HookId::AlignRandomChoice, &RandomChoice, pick_random, "AlignRandomChoice");
+        QueueHook(HookId::AlignOnBlockMove, &OnBlockMove, move_blocked, "AlignOnBlockMove");
+        QueueHook(HookId::AlignOnRevive, &OnRevive, start_revive, "AlignOnRevive");
+        QueueHook(HookId::AlignTweenStep, &TweenStep, tick_tween, "AlignTweenStep");
+        QueueHook(HookId::AlignRecoveryValue, &RecoveryValue, apply_recovery, "AlignRecoveryValue");
+        QueueHook(HookId::AlignNextTask, &NextTask, move_next, "AlignNextTask");
+        QueueHook(HookId::AlignFinalWait, &FinalWait, final_check, "AlignFinalWait");
     }
 
     void QueueBattleHooks() {
@@ -1481,6 +2150,13 @@ struct PlayerSession::Impl {
         QueueHook(HookId::EnemyExit, &OnEnemyExit, original_enemy_exit, "Enemy.ReachExit");
         QueueHook(HookId::EnemyBorn, &OnEnemyBorn, original_enemy_born, "Enemy.Born");
         if (GetEnvironmentVariableW(L"ARKROGUE_EXPERIMENT", nullptr, 0)) {
+            align_clock = !battle.ClientClock() && !GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0);
+            if (align_clock) {
+                QueueHook(HookId::ClientStory, &OnClientStory, original_story_check,
+                          "StoryDB.CheckStoryWithoutConsiderTrigger");
+                QueueAlignedHooks();
+                PlayerLog(log, "experiment_aligned_clock_v1");
+            }
             PlayerLog(log, "experiment_screen_step_v1");
             PlayerLog(log, "experiment_step_reply_v1");
             if (GetEnvironmentVariableW(L"ARKROGUE_SCREEN_FAST", nullptr, 0)) {
@@ -1493,8 +2169,9 @@ struct PlayerSession::Impl {
                 }
                 if (dev_options.enable_commands && !dev_options.enable_diagnostics &&
                     BattleStartup::ScreenEventPosesRequested()) {
-                    QueueHook(HookId::ApplyPoseEvent, &OnScreenPose, original_pose,
-                              "SpineAnimator.ApplySpinePose");
+                    if (!align_clock)
+                        QueueHook(HookId::ApplyPoseEvent, &OnScreenPose, original_pose,
+                                  "SpineAnimator.ApplySpinePose");
                     battle.MarkScreenPoseHook();
                 }
                 QueueHook(HookId::ExperimentSweep, &OnScreenSweep, original_sweep,

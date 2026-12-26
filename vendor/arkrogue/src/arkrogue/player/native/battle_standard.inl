@@ -23,7 +23,7 @@ void PrepareStandardFragment(Object* actions) {
         if (runtime->GetField<bool>(action, "blockFragment"))
             throw std::runtime_error("Standard stage requires a blocking tutorial");
         ++standard_skipped_stories;
-        if (client_clock) continue;
+        if (client_clock || AlignedClock()) continue;
         auto* copy = CloneLevelPart(action);
         runtime->SetField(copy, "isValid", false);
         runtime->ArraySetValue(actions, i, copy);
@@ -77,6 +77,7 @@ void ConfirmStandardStage() {
     const auto limit = runtime->GetField<std::int32_t>(options, "characterLimit");
     standard_receipt = ",\n\"standard\":{\"mode\":\"DEFAULT\",\"game_tag\":\"default\"," +
         std::string(client_clock ? "\"deterministic\":false,\"client_clock\":true," : "\"deterministic\":true,") +
+        (AlignedClock() ? "\"aligned_clock\":true," : "") +
         "\"stage_id\":" +
         QuoteJson(configuration.stage_id) + ",\"level_id\":" + QuoteJson(configuration.level_id) +
         ",\"difficulty\":" + std::to_string(configuration.difficulty) +
