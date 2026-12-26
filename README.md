@@ -1,6 +1,6 @@
 # SimPool
 
-SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗。输入一份 JSON 操作轴，就可以看单局结果、并行筛选一批变体，或把候选胜局交给普通 Player 独立复跑。支持命令行、JSONL 和 Python。
+如果有用请star一下pls。SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗。输入一份 JSON 操作轴，就可以看单局结果、并行筛选一批变体，或把候选胜局交给普通 Player 独立复跑。支持命令行、JSONL 和 Python。
 
 **[下载源码](https://github.com/xiqwqxi/SimPool/archive/refs/heads/main.zip)** · [原生 Player](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.6) · [批量接口](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
 
