@@ -1794,7 +1794,7 @@ end)
     // rewind runs and unknown stages retain their original scheduler.
     bool pose_hook = false;
     bool event_poses = false;
-    bool saved_pose_scheduler = false;
+    std::optional<bool> saved_pose_scheduler;
 
     bool PoseScheduler() {
         return ReadBox<bool>(*runtime, Token(nullptr, native::MethodId::ReadPoseBatch));
@@ -1821,30 +1821,32 @@ end)
     }
 
     void EnterEventPoses() {
-        if (AlignedClock()) {
-            ValidatePoseMetadata();
-            return;
-        }
-        if (!screen_pose::Eligible(configuration.stage_id, fast_screen, screen_clock,
-                                  configuration.axis.has_value(), events.Scouting(),
-                                  GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0) != 0,
-                                  pose_hook && ScreenEventPosesRequested())) return;
-        if (event_poses) throw std::runtime_error("Overlapping event pose screens");
+        // The aligned loop owns deferred pose dispatch, including full-pose
+        // fallbacks. Suspend the batcher for the same lifetime as the clock.
+        const bool aligned = AlignedClock();
+        if (!aligned && !screen_pose::Eligible(
+                configuration.stage_id, fast_screen, screen_clock, configuration.axis.has_value(),
+                events.Scouting(), GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0) != 0,
+                pose_hook && ScreenEventPosesRequested())) return;
+        if (saved_pose_scheduler.has_value()) throw std::runtime_error("Overlapping pose screens");
         ValidatePoseMetadata();
         saved_pose_scheduler = PoseScheduler();
-        if (saved_pose_scheduler) {
+        if (*saved_pose_scheduler) {
             try { SetPoseScheduler(false); }
             catch (...) {
                 SetPoseScheduler(true);
+                saved_pose_scheduler.reset();
                 throw;
             }
         }
-        event_poses = true;
+        event_poses = !aligned;
     }
 
     void LeaveEventPoses() {
+        if (!saved_pose_scheduler.has_value()) return;
+        if (PoseScheduler() != *saved_pose_scheduler) SetPoseScheduler(*saved_pose_scheduler);
+        saved_pose_scheduler.reset();
         if (!event_poses) return;
-        if (PoseScheduler() != saved_pose_scheduler) SetPoseScheduler(saved_pose_scheduler);
         event_poses = false;
         PlayerLog(log, "screen_pose_scheduler_restored session=" + std::to_string(session_number));
     }
@@ -2827,6 +2829,8 @@ void BattleStartup::Shutdown() {
     if (impl_->runtime == nullptr) {
         return;
     }
+    // Shutdown can bypass ArchiveSession after an interrupted battle.
+    impl_->SetScreenClock(false);
     if (impl_->gather_running && impl_->gather_wrapped_routine != nullptr) {
         impl_->Token(impl_->global_initializer, native::MethodId::StopCoroutine, {impl_->gather_wrapped_routine});
         impl_->gather_running = false;

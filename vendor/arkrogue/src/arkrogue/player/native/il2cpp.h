@@ -159,6 +159,7 @@ private:
     const void* PropertyReader(Object* receiver, const Method*& method,
                                std::string_view expected, std::size_t size, bool reference) const;
     Field* FindField(Class* type, std::string_view name) const;
+    Field* CheckedInstanceField(Object* object, std::string_view name, std::size_t size) const;
     void CheckField(Field* field, bool is_static, std::size_t size) const;
     void* FieldWriteArgument(Field* field, const void* buffer) const;
     void Initialize(Class* type) const;

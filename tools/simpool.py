@@ -16,7 +16,7 @@ LOCAL = ROOT / ".akmw.local"
 CONFIG = LOCAL / "arkrogue.json"
 TABLES = LOCAL / "tables"
 PY = [sys.executable, "-I", "-B", "-X", "utf8"]
-HELP = """SimPool 0.1.5 | Windows x64 | offline battle screening
+HELP = """SimPool 0.1.6 | Windows x64 | offline battle screening
   sim.cmd setup --client "D:\\Games\\GameClient" [--workers 2] [--unity-runtime PATH]
   sim.cmd doctor [--workers N]              Check the installation without playing
   sim.cmd demo                              Run examples/1-7.json once

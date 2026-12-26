@@ -9,7 +9,7 @@
     "typing_inspection-0.4.5-py3-none-any.whl": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
   },
   "native": {
-    "player/ArkRoguePlayer.exe": "ccd46fe074bdd355c0e5d3bfca3fd0446aaf88f935e6c9eecbc8f7a2b2144f58",
+    "player/ArkRoguePlayer.exe": "8714af1fc5f61d7fc934a2daba5464dac7ed182b3b912edadd9d3c23960391cb",
     "lz4ak-native/lz4ak_native.dll": "89e950579f2ddb1686d26d1fc559b02338884bcadbeae6694e5093bd23e1075f"
   }
 }

@@ -5,6 +5,7 @@
 #include "bootstrap.h"
 #include "configuration.h"
 #include "native_bindings.h"
+#include "screen_slots.h"
 
 #include <array>
 #include <charconv>
@@ -186,6 +187,76 @@ class BattleEvents final {
         }
     };
 
+    // Keep only resolved metadata. An unfamiliar signature, an inflated
+    // method, a different receiver or an exhausted cache uses runtime_invoke.
+    struct RefQuery {
+        using Fn = Object* (*)(Object*, const il2cpp::Method*);
+        struct Entry { const il2cpp::Method* method; Fn call; };
+        screen_pose::Slots<il2cpp::Class*, Entry, 8> slots;
+        const char* name;
+        const char* result;
+        RefQuery(const char* property, const char* expected) : name(property), result(expected) {}
+        Object* Read(Runtime& rt, Object* obj, unsigned& count) {
+            auto* type = rt.GetObjectClass(obj);
+            const auto* entry = slots.Find(type, [&] {
+                const auto* raw = rt.FindMethod(type, name, 0);
+                const auto* resolved = raw;
+                try {
+                    if (const auto* fn = rt.ReferenceReader(obj, resolved, result)) {
+                        ++count;
+                        return Entry{resolved, std::bit_cast<Fn>(fn)};
+                    }
+                } catch (const std::runtime_error&) {
+                    // Only resolution may fall back. Never retry a failed getter.
+                }
+                return Entry{raw, nullptr};
+            });
+            if (entry && entry->call) {
+                try { return entry->call(obj, entry->method); }
+                catch (...) { throw std::runtime_error("Screen reference getter failed"); }
+            }
+            return rt.Call(obj, entry ? entry->method : rt.FindMethod(type, name, 0));
+        }
+    };
+
+    template<native::MethodId Binding, class T>
+    struct SideQuery {
+        using Fn = T (*)(Object*, std::int32_t, const il2cpp::Method*);
+        screen_pose::Slots<il2cpp::Class*, Fn, 8> slots;
+        T Read(Runtime& rt, Object* obj, std::int32_t side, bool fast, unsigned& count) {
+            const auto* method = rt.FindBoundMethod(Binding);
+            if (fast) {
+                const auto* fn = slots.Find(rt.GetObjectClass(obj), [&]() -> Fn {
+                    const auto* p = rt.PoseReader(obj, Binding);
+                    if (!p) return nullptr;
+                    ++count;
+                    return std::bit_cast<Fn>(p);
+                });
+                if (fn && *fn) {
+                    try { return (*fn)(obj, side, method); }
+                    catch (...) { throw std::runtime_error("Screen side query failed"); }
+                }
+            }
+            std::array<void*, 1> args{&side};
+            return Value<T>(rt, rt.Call(obj, method, args));
+        }
+    };
+
+    struct Queries {
+        RefQuery manager{"get_unitManager", "Torappu.Battle.UnitManager"};
+        RefQuery characters{"get_characters", "Torappu.UnorderedArray<Torappu.Battle.Unit>"};
+        RefQuery enemies{"get_enemies", "Torappu.UnorderedArray<Torappu.Battle.Unit>"};
+        RefQuery skill{"get_skill", "Torappu.Battle.BasicSkill"};
+        RefQuery skill_data{"get_skillData", "Torappu.SkillData"};
+        SideQuery<native::MethodId::GetCost, std::int32_t> cost;
+        SideQuery<native::MethodId::GetLifePoint, std::int32_t> life;
+        SideQuery<native::MethodId::SkillIsOpTriggerable, bool> ready;
+    } queries_;
+
+    Object* Reference(Runtime& rt, Object* obj, RefQuery& query) {
+        return fast_values_ ? query.Read(rt, obj, typed_count_) : Read(rt, obj, query.name);
+    }
+
     struct UnitReaders {
         Getter<bool> alive, active;
         Getter<std::int64_t> hp, maximum, sp;
@@ -250,16 +321,14 @@ class BattleEvents final {
             unit.grid = grid;
         }
         if (key.first) {
-            auto* skill = Read(runtime, object, "get_skill");
+            auto* skill = Reference(runtime, object, queries_.skill);
             if (skill) {
                 const bool new_skill = !unit.sp.has_value();
                 const auto sp = readers ? readers->sp(runtime, object) : Fixed(runtime, object, "get_sp");
                 const auto max_sp = readers ? readers->max_sp(runtime, object) : Get<std::int32_t>(runtime, object, "get_maxSp");
-                std::array<void*, 1> args{&side_};
-                const bool ready = Value<bool>(runtime, runtime.Call(skill,
-                    runtime.FindBoundMethod(native::MethodId::SkillIsOpTriggerable), args));
+                const bool ready = queries_.ready.Read(runtime, skill, side_, fast_values_, typed_count_);
                 const bool active = readers ? readers->active(runtime, object) : Get<bool>(runtime, object, "get_isInSkillState");
-                auto* data = Read(runtime, object, "get_skillData");
+                auto* data = Reference(runtime, object, queries_.skill_data);
                 auto* id = data ? runtime.GetField<Object*>(data, "skillId") : nullptr;
                 const auto skill_id = id ? runtime.ReadString(id) : std::string{};
                 if (new_skill || skill_id != unit.skill_id)
@@ -289,7 +358,7 @@ class BattleEvents final {
     }
 
     void ReadCollection(Runtime& runtime, Object* manager, bool character, std::uint32_t frame) {
-        auto* collection = Read(runtime, manager, character ? "get_characters" : "get_enemies");
+        auto* collection = Reference(runtime, manager, character ? queries_.characters : queries_.enemies);
         if (!collection) throw std::runtime_error("Unit collection unavailable");
         const auto count = Get<std::int32_t>(runtime, collection, "get_count");
         for (std::int32_t i = 0; i < count; ++i) {
@@ -354,6 +423,7 @@ public:
                 !Scouting() &&
                 !GetEnvironmentVariableW(L"ARKROGUE_REWIND_LAB", nullptr, 0);
             readers_.clear();
+            queries_ = Queries{};
             typed_count_=0;
             first_.reset();
             last_.reset();
@@ -397,13 +467,10 @@ public:
             left_this_frame_.clear();
             if (!first_) first_ = frame;
             if ((last_ && frame != *last_ + 1) || *first_ > 1) contiguous_ = false;
-            auto* manager = Read(runtime, controller, "get_unitManager");
+            auto* manager = Reference(runtime, controller, queries_.manager);
             if (!manager) throw std::runtime_error("Unit manager unavailable");
-            std::array<void*, 1> args{&side_};
-            const auto cost = Value<std::int32_t>(runtime, runtime.Call(controller,
-                runtime.FindBoundMethod(native::MethodId::GetCost), args));
-            const auto life = Value<std::int32_t>(runtime, runtime.Call(controller,
-                runtime.FindBoundMethod(native::MethodId::GetLifePoint), args));
+            const auto cost = queries_.cost.Read(runtime, controller, side_, fast_values_, typed_count_);
+            const auto life = queries_.life.Read(runtime, controller, side_, fast_values_, typed_count_);
             Emit(Prefix("frame", frame) + ",\"cost\":" + std::to_string(cost) + ",\"life\":" + std::to_string(life));
             if (Scouting()) ScoutFrame(runtime, controller, frame);
             ReadCollection(runtime, manager, true, frame);

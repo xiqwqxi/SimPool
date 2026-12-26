@@ -550,10 +550,13 @@ const void* Runtime::PropertyReader(Object* receiver, const Method*& method, std
     return IsExecutableImageAddress(api.module, address) ? address : nullptr;
 }
 
-// The two instance methods have exact signatures in native_bindings.
+// These instance methods have exact signatures in native_bindings.
 // Use the existing resolver and invocation fallback on unusual receivers.
 const void* Runtime::PoseReader(Object* receiver, native::MethodId binding) const {
     if (!receiver || (binding != native::MethodId::ReadCurrentTrack &&
+                      binding != native::MethodId::GetCost &&
+                      binding != native::MethodId::GetLifePoint &&
+                      binding != native::MethodId::SkillIsOpTriggerable &&
                       binding != native::MethodId::PoseChild)) return nullptr;
     const auto* method = FindBoundMethod(binding);
     auto& api = GetApi();
@@ -764,11 +767,9 @@ void Runtime::CheckField(Field* field, bool is_static, std::size_t size) const {
     }
 }
 
-void Runtime::GetField(Object* object, std::string_view name, void* value, std::size_t size) const {
+Field* Runtime::CheckedInstanceField(Object* object, std::string_view name, std::size_t size) const {
     auto& api = GetApi();
     auto* receiver = GetObjectClass(object);
-    if (value == nullptr)
-        throw std::runtime_error("IL2CPP GetField destination is null: " + Identifier(name));
     const auto hash = (reinterpret_cast<std::uintptr_t>(receiver) >> 5) ^ name.size() ^
                       (name.empty() ? 0u : static_cast<unsigned char>(name.back()) * 11u);
     auto& bucket = api.reads[hash % api.reads.size()];
@@ -784,7 +785,13 @@ void Runtime::GetField(Object* object, std::string_view name, void* value, std::
         CheckField(field, false, size);
         entry = {receiver, field, std::string(name), size};
     }
-    api.field_get_value(object, entry.field, value);
+    return entry.field;
+}
+
+void Runtime::GetField(Object* object, std::string_view name, void* value, std::size_t size) const {
+    if (value == nullptr)
+        throw std::runtime_error("IL2CPP GetField destination is null: " + Identifier(name));
+    GetApi().field_get_value(object, CheckedInstanceField(object, name, size), value);
 }
 
 Object* Runtime::GetFieldValue(Object* object, std::string_view name) const {
@@ -850,8 +857,7 @@ void* Runtime::FieldWriteArgument(Field* field, const void* buffer) const {
 
 void Runtime::SetField(Object* object, std::string_view name, const void* value, std::size_t size) const {
     auto& api = GetApi();
-    Field* field = FindField(GetObjectClass(object), name);
-    CheckField(field, false, size);
+    Field* field = CheckedInstanceField(object, name, size);
     if (value == nullptr) {
         throw std::runtime_error("IL2CPP SetField source is null: " + Identifier(name));
     }

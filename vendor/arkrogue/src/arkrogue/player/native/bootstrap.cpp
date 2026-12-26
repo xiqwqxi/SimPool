@@ -1473,6 +1473,9 @@ struct PlayerSession::Impl {
     // Ordinary stages share one clock for screening and confirmation. The battle stays
     // deterministic. Only the Unity thread owns the per-session queues below.
     const bool screen_baked = GetEnvironmentVariableW(L"ARKROGUE_SCREEN_FAST", nullptr, 0) != 0;
+    using WriteMode = void (*)(Object*, std::int32_t, const Method*);
+    WriteMode set_pose_mode = nullptr;
+    const Method* mode_method = nullptr;
     bool align_clock = false;
     bool inside_logic = false;
     bool active_clock = false;
@@ -1732,6 +1735,11 @@ struct PlayerSession::Impl {
             // The deferred bake pass supplies muzzle transforms and events.
             // Missing or invalid bake data always takes the full pose path.
             struct DeferredPose : ScreenPoseAccess {
+                WriteMode set_mode;
+                const Method* method;
+                void Write(std::int32_t value) const {
+                    set_mode(api.GetRoot(renderer), value, method);
+                }
                 bool Acquire() {
                     auto* view = readers.view.Get(api, animator);
                     if (!view) return false;
@@ -1739,7 +1747,7 @@ struct PlayerSession::Impl {
                     return true;
                 }
             };
-            DeferredPose access{{pose_readers, runtime, p.obj, pose_counts}};
+            DeferredPose access{{pose_readers, runtime, p.obj, pose_counts}, set_pose_mode, mode_method};
             screen_pose::Mode mode(access, pose_counts);
             original_pose(p.obj, p.dt, p.method);
         }
@@ -1785,8 +1793,9 @@ struct PlayerSession::Impl {
         s->timers.push_back({o, s->runtime.Root(o), n});
         return found;
     }
+    screen_pose::PoseValue<bool> selector_enabled{native::MethodId::SelectorEnabled, "System.Boolean"};
     bool TimerEnabled(Object* trigger) {
-        return *static_cast<bool*>(runtime.Unbox(runtime.Call(trigger, "get_isActiveAndEnabled")));
+        return selector_enabled.Get(runtime, trigger);
     }
     void AdvanceTimers() {
         if (timers.empty() || battle.State() != BattleStartupState::Running) return;
@@ -2090,6 +2099,8 @@ struct PlayerSession::Impl {
         cosmetic_method =
             runtime.FindMethod(runtime.FindClass("Torappu.Battle", "BattleController"), "get_randomTrivial", 0, true);
         cosmetic = std::bit_cast<RandomSource>(runtime.BoundHookAddress(native::HookId::AlignedVisualRandom));
+        mode_method = runtime.FindBoundMethod(native::MethodId::WriteUpdateMode);
+        set_pose_mode = std::bit_cast<WriteMode>(runtime.BoundHookAddress(native::HookId::AlignedWriteMode));
         active_clock = true;
     }
 

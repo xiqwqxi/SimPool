@@ -2,7 +2,7 @@
 
 SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗。输入一份 JSON 操作轴，就可以看单局结果、并行筛选一批变体，或把候选胜局交给普通 Player 独立复跑。支持命令行、JSONL 和 Python。
 
-**[下载源码](https://github.com/xiqwqxi/SimPool/archive/refs/heads/main.zip)** · [原生 Player](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.5) · [批量接口](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
+**[下载源码](https://github.com/xiqwqxi/SimPool/archive/refs/heads/main.zip)** · [原生 Player](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.6) · [批量接口](docs/API.md) · [AI 操作说明](AGENTS.md) · [源码构建](docs/BUILD.md)
 
 ## 第一次跑
 
@@ -20,9 +20,9 @@ SimPool 使用本机安装的游戏客户端，在 Windows 上离线模拟战斗
 
 `doctor` 的 `ok` 为 `true` 表示配置和文件检查通过。`demo` 会完整跑一局 [1-7 示例](examples/1-7.json)，返回 `job` 路径、`finished` 和 `counts`。例如，`"counts": {"won": 1}` 表示筛选得到一局胜利。拿到结果后可用 `.\sim.cmd stats <job路径>` 查看耗时。
 
-仓库和 Player 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。首次运行会从 [0.1.2 归档](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.2) 提取固定的 Python 环境和依赖，用 [0.1.5 的 Player](https://github.com/xiqwqxi/SimPool/releases/download/v0.1.5/ArkRoguePlayer.exe) 替换其中的旧程序，核对摘要后安装。`setup` 还会按需下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。
+仓库和 Player 均不含游戏程序、资源、关卡表、账号、战斗存档或 Unity 运行时。首次运行会从 [0.1.2 归档](https://github.com/xiqwqxi/SimPool/releases/tag/v0.1.2) 提取固定的 Python 环境和依赖，用 [0.1.6 的 Player](https://github.com/xiqwqxi/SimPool/releases/download/v0.1.6/ArkRoguePlayer.exe) 替换其中的旧程序，核对摘要后安装。`setup` 还会按需下载[空白 Unity 运行包](https://github.com/seeastar/arkrogue/releases/download/unity-runtime-v1/arkrogue-unity-runtime-2021.3.39f1-windows-x86_64.zip)，核对[固定摘要](vendor/arkrogue/src/arkrogue/release/profile.json)。
 
-离线安装时，提前把 0.1.2 归档内的 `runtime.zip` 和 0.1.5 的 `ArkRoguePlayer.exe` 放在 `sim.cmd` 旁。用下面的命令指定空白 Unity 运行包。
+离线安装时，提前把 0.1.2 归档内的 `runtime.zip` 和 0.1.6 的 `ArkRoguePlayer.exe` 放在 `sim.cmd` 旁。用下面的命令指定空白 Unity 运行包。
 
 ```powershell
 .\sim.cmd setup --client "D:\Games\GameClient" --unity-runtime "D:\Downloads\unity.zip" --no-download

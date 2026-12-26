@@ -167,3 +167,6 @@ ARK_HOOK(AlignAfterKnock, "Assembly-CSharp", "Torappu.Battle.Enemy+States+Unbala
 ARK_HOOK(AlignStartFall, "Assembly-CSharp", "Torappu.Battle.Enemy+States+FallDownState", "_PlayAnimation", false, "System.Void", "")
 ARK_METHOD(AlignFallMode, "DOTween", "DG.Tweening.Core.TweenManager", "SetUpdateType", true, "System.Void", "DG.Tweening.Tween,DG.Tweening.UpdateType,System.Boolean")
 ARK_METHOD(AlignFallTick, "DOTween", "DG.Tweening.TweenExtensions", "ManualUpdate", true, "System.Void", "DG.Tweening.Tween,System.Single,System.Single")
+
+ARK_METHOD(SelectorEnabled, "UnityEngine.CoreModule", "UnityEngine.Behaviour", "get_isActiveAndEnabled", false, "System.Boolean", "")
+ARK_HOOK(AlignedWriteMode, "spine-unity", "Spine.Unity.SkeletonRenderer", "set_UpdateMode", false, "System.Void", "Spine.Unity.UpdateMode")
